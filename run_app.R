@@ -1,0 +1,97 @@
+#' Run the Redactor App
+#'
+#' Launches a Shiny application to visualize and redact studies from a forest plot.
+#'
+#' @param data A dataframe containing columns 'study_id', 'yi', and 'vi'.
+#' @import shiny
+#' @import metafor
+#' @import dplyr
+#' @export
+run_redactor_app <- function(data = NULL) {
+
+  # 1. Handle data input (use dummy data if none provided)
+  if (is.null(data)) {
+    message("No data provided. Using dummy data.")
+    data <- data.frame(
+      study_id = paste("Study", 1:10),
+      yi = c(0.2, 0.5, -0.1, 0.3, 0.8, 0.1, -0.2, 0.4, 0.6, 0.05),
+      vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01)
+    )
+  }
+
+  # 2. Define UI
+  ui <- fluidPage(
+    titlePanel("Forest Plot Redactor"),
+
+    sidebarLayout(
+      sidebarPanel(
+        h4("Manage Studies"),
+        helpText("Uncheck a study to redact it from the meta-analysis."),
+        
+        # This checkbox group is dynamic based on the data
+        uiOutput("study_selector"),
+        
+        hr(),
+        tableOutput("stats_summary")
+      ),
+
+      mainPanel(
+        # The Plot
+        plotOutput("forest_plot", height = "600px")
+      )
+    )
+  )
+
+  # 3. Define Server
+  server <- function(input, output, session) {
+
+    # A. Render the Checkboxes dynamically based on input data
+    output$study_selector <- renderUI({
+      checkboxGroupInput("selected_studies", 
+                         "Include Studies:", 
+                         choices = data$study_id, 
+                         selected = data$study_id) # Select all by default
+    })
+
+    # B. Reactive: Filter the data based on checkboxes
+    filtered_data <- reactive({
+      req(input$selected_studies) # Ensure at least one is selected
+      data %>% 
+        filter(study_id %in% input$selected_studies)
+    })
+
+    # C. Reactive: Calculate the Meta-Analysis
+    meta_model <- reactive({
+      dat <- filtered_data()
+      # Using metafor's rma (Random-Effects Model)
+      rma(yi = yi, vi = vi, data = dat, slab = study_id)
+    })
+
+    # D. Render the Forest Plot
+    output$forest_plot <- renderPlot({
+      # Get the model
+      res <- meta_model()
+      
+      # Draw forest plot
+      forest(res, 
+             header = TRUE, 
+             xlab = "Effect Size",
+             main = "Meta-Analysis (Redacted)")
+    })
+    
+    # E. Render Summary Stats
+    output$stats_summary <- renderTable({
+      res <- meta_model()
+      data.frame(
+        Metric = c("Pooled Estimate", "I^2 (Heterogeneity)", "P-value"),
+        Value = c(sprintf("%.3f", res$b), 
+                  sprintf("%.1f%%", res$I2), 
+                  sprintf("%.3f", res$pval))
+      )
+    })
+  }
+
+  # 4. Launch the App
+  shinyApp(ui, server)
+}
+run_redactor_app()
