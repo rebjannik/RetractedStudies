@@ -9,6 +9,11 @@
 #' @export
 run_redactor_app <- function(data = NULL) {
 
+  # Load required libraries
+  library(shiny)
+  library(metafor)
+  library(dplyr)
+
   # 1. Handle data input (use dummy data if none provided)
   if (is.null(data)) {
     message("No data provided. Using dummy data.")
@@ -94,4 +99,8 @@ run_redactor_app <- function(data = NULL) {
   # 4. Launch the App
   shinyApp(ui, server)
 }
-run_redactor_app()
+
+# Run the app when this script is executed
+if (!interactive()) {
+  run_redactor_app()
+}
