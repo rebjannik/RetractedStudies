@@ -20,9 +20,26 @@ run_redactor_app <- function(data = NULL) {
     data <- data.frame(
       study_id = paste("Study", 1:10),
       yi = c(0.2, 0.5, -0.1, 0.3, 0.8, 0.1, -0.2, 0.4, 0.6, 0.05),
-      vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01)
+      vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01),
+	  eoc_date = as.Date(c(
+	 	NA,
+		"2021-09-01",
+		NA,
+		NA,
+		"2023-06-11",
+		"2025-03-02",
+		"2021-01-31",
+		NA,
+		"2019-03-01",
+		NA
+	  ))
     )
   }
+
+  min_eoc <- min(data$eoc_date, na.rm = TRUE)
+  max_eoc <- max(data$eoc_date, na.rm = TRUE)
+
+  min_eoc <- seq.Date(min_eoc, by = "-1 month", length.out = 2)[2]
 
   # 2. Define UI
   ui <- fluidPage(
@@ -35,9 +52,25 @@ run_redactor_app <- function(data = NULL) {
         
         # This checkbox group is dynamic based on the data
         uiOutput("study_selector"),
-        
+		
+		checkboxInput(
+			"remove_eoc",
+			"Remove Expression of Concern Studies",
+			value = FALSE
+		),
+
+		sliderInput(
+			"timeline",
+			"Timeline (Current Date):",
+			min = min_eoc,
+			max = max_eoc,
+			value = min_eoc,
+			timeFormat = "%Y-%m-%d"
+		),
+
         hr(),
         tableOutput("stats_summary")
+
       ),
 
       mainPanel(
@@ -61,8 +94,13 @@ run_redactor_app <- function(data = NULL) {
     # B. Reactive: Filter the data based on checkboxes
     filtered_data <- reactive({
       req(input$selected_studies) # Ensure at least one is selected
-      data %>% 
+      dat <- data %>% 
         filter(study_id %in% input$selected_studies)
+	  if (isTRUE(input$remove_eoc)) {
+	  	  dat <- filter(dat, is.na(eoc_date) | eoc_date > input$timeline)
+	  }
+
+	  dat
     })
 
     # C. Reactive: Calculate the Meta-Analysis
@@ -94,11 +132,13 @@ run_redactor_app <- function(data = NULL) {
                   sprintf("%.3f", res$pval))
       )
     })
+
   }
 
   # 4. Launch the App
   shinyApp(ui, server)
 }
+
 
 # Run the app when this script is executed
 if (!interactive()) {
