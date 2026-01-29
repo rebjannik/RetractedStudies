@@ -20,7 +20,7 @@ sudo apt install r-base build-essential libcurl4-openssl-dev libxml2-dev libfont
 Open R and run:
 
 ```r
-install.packages(c('shiny','metafor','dplyr'), repos = 'https://cloud.r-project.org/')
+install.packages(c('shiny','metafor','dplyr', 'httr2'), repos = 'https://cloud.r-project.org/')
 ```
 
 Optionally, for package development utilities:
