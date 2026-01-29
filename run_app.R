@@ -1,13 +1,13 @@
-#' Run the Redactor App
+#' Run the retractor App
 #'
-#' Launches a Shiny application to visualize and redact studies from a forest plot.
+#' Launches a Shiny application to visualize and retract studies from a forest plot.
 #'
 #' @param data A dataframe containing columns 'study_id', 'yi', and 'vi'.
 #' @import shiny
 #' @import metafor
 #' @import dplyr
 #' @export
-run_redactor_app <- function(data = NULL) {
+run_retractor_app <- function(data = NULL) {
 
   # Load required libraries
     library(shiny)
@@ -17,9 +17,9 @@ run_redactor_app <- function(data = NULL) {
 
     # TODO: 
     # [x] hitta http get requester i R
-    # [] take in (study_id, yi, and vi, doi)
+    # [] take in (study_id, yi, vi, doi)
     # [] check if data formatted properly
-    # [] if retraction occurred, find date, and if no date found set date to beginning of time
+    # [] if retraction occurred, find date, and if no date found set date to NA
     # []
 
     # 1. Handle data input (use dummy data if none provided)
@@ -29,7 +29,7 @@ run_redactor_app <- function(data = NULL) {
             study_id = paste("Study", 1:10),
             yi = c(0.2, 0.5, -0.1, 0.3, 0.8, 0.1, -0.2, 0.4, 0.6, 0.05), # effect size from study i - mitten grejen
             vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01), # sampling variance (confidence interval) - whiskers
-			redact_date = as.Date(c(
+			retract_date = as.Date(c(
 				NA,
 				"2021-09-01",
 				NA,
@@ -44,52 +44,65 @@ run_redactor_app <- function(data = NULL) {
         )
     }
     else {
-        doi <- "10.1155/2022/3619308"
+        # (study_id, yi, vi, doi)
+        # TODO: check that number of yi, vi, and doi is the same size as study_id
 
+        # (study_id, yi, vi, retract_date)
+        retract_date <- as.Date(rep(NA, length(doi)))
+        # TODO: loop this
+        doi <- "10.1155/2022/3619308"
         get_retraction_info <- function(doi) {
             resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
 
             metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
 
             updated_by <- metadata$message$`updated-by` # tar fram updated by sektionen
+            retract_date[i] <- NA
+            if (isTRUE(grepl("retract", updated_by$type, ignore.case=TRUE))) {
+                date_from_json <- updated_by$updated$`date-parts`[[1]]
+                retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[1], date_from_json[2], date_from_json[3]);
+            }
+            
+            # TODO: append to retract_date
         }
+        data <- data.frame(data$study_id, data$yi, data$vi, retract_date)
     }
 
-    min_redact <- min(data$redact_date, na.rm = TRUE)
-    max_redact <- max(data$redact_date, na.rm = TRUE)
+    min_retract <- min(data$retract_date, na.rm = TRUE)
+    max_retract <- max(data$retract_date, na.rm = TRUE)
 
-    min_redact <- seq.Date(min_redact, by = "-1 month", length.out = 2)[2]
+    min_retract <- seq.Date(min_retract, by = "-1 month", length.out = 2)[2]
 
     # 2. Define UI
     ui <- fluidPage(
-        titlePanel("Forest Plot Redactor"),
+        titlePanel("Forest Plot retractor"),
 
         sidebarLayout(
             sidebarPanel(
                 h4("Manage Studies"),
-                helpText("Uncheck a study to redact it from the meta-analysis."),
+                helpText("Uncheck a study to retract it from the meta-analysis."),
                 
                 # This checkbox group is dynamic based on the data
                 uiOutput("study_selector"),
 		
 				checkboxInput(
-					"highlight_redact",
-					"Highlight Redacted Studies",
+					"highlight_retract",
+					"Highlight retracted Studies",
 					value = FALSE
 				),
 
 				checkboxInput(
-					"remove_redact",
-					"Remove Redacted Studies",
+					"remove_retract",
+					"Remove retracted Studies",
 					value = FALSE
 				),
 
 				sliderInput(
 					"timeline",
 					"Timeline (Current Date):",
-					min_redact, # min value
-					max_redact, # max value
-					min_redact, # start value
+					min_retract, # min value
+					max_retract, # max value
+					min_retract, # start value
 					timeFormat = "%Y-%m-%d"
 				),
 
@@ -122,8 +135,8 @@ run_redactor_app <- function(data = NULL) {
 
             dat <- data %>% filter(study_id %in% input$selected_studies)
 
-			if (isTRUE(input$remove_redact)) {
-					dat <- filter(dat, is.na(redact_date) | redact_date > input$timeline)
+			if (isTRUE(input$remove_retract)) {
+					dat <- filter(dat, is.na(retract_date) | retract_date > input$timeline)
 			}
 
 			dat
@@ -144,15 +157,15 @@ run_redactor_app <- function(data = NULL) {
             
 			row_cols <- rep("black", nrow(dat))
 
-			if (isTRUE(input$highlight_redact) && !isTRUE(input$remove_redact)) {
-				row_cols[!is.na(dat$redact_date) & dat$redact_date <= input$timeline] = "#FF0000"
+			if (isTRUE(input$highlight_retract) && !isTRUE(input$remove_retract)) {
+				row_cols[!is.na(dat$retract_date) & dat$retract_date <= input$timeline] = "#FF0000"
 			}
 
             # Draw forest plot
             forest(res, 
 				header = TRUE, 
 				xlab = "Effect Size",
-				main = "Meta-Analysis (Redacted)",
+				main = "Meta-Analysis (retracted)",
 				colout = row_cols
 				#fg = row_cols
 
@@ -182,5 +195,5 @@ run_redactor_app <- function(data = NULL) {
 
 # Run the app when this script is executed
 if (!interactive()) {
-    run_redactor_app()
+    run_retractor_app()
 }
