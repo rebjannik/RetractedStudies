@@ -46,26 +46,43 @@ run_retractor_app <- function(data = NULL) {
     else {
         # (study_id, yi, vi, doi)
         # TODO: check that number of yi, vi, and doi is the same size as study_id
+        
+        # Temporary example data used for testing
+        data <- data.frame(
+            study_id = paste("Study", 1:2),
+            yi = c(0.2, 0.5),
+            vi = c(0.01, 0.02),
+			doi = c(
+				"10.1155/2022/3619308",
+                "10.3109/02656736.2012.706729"
+			)
+        )
 
         # (study_id, yi, vi, retract_date)
-        retract_date <- as.Date(rep(NA, length(doi)))
-        # TODO: loop this
-        doi <- "10.1155/2022/3619308"
-        get_retraction_info <- function(doi) {
-            resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
+        retract_date <- as.Date(rep(NA, length(data$doi)))
 
-            metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
+        # loopa för varje DOI
+        for(i in 1:length(data$doi)) {
+            doi <- data$doi[i]
 
-            updated_by <- metadata$message$`updated-by` # tar fram updated by sektionen
-            retract_date[i] <- NA
-            if (isTRUE(grepl("retract", updated_by$type, ignore.case=TRUE))) {
-                date_from_json <- updated_by$updated$`date-parts`[[1]]
-                retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[1], date_from_json[2], date_from_json[3]);
-            }
-            
-            # TODO: append to retract_date
+            retract_date[i] <- get_retraction_info(doi)
         }
+
+        # new data with retract_date instead of doi
         data <- data.frame(data$study_id, data$yi, data$vi, retract_date)
+    }
+
+    # Get retraction date from DOI
+    get_retraction_info <- function(doi) {
+        resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
+
+        metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
+
+        updated_by <- metadata$message$`updated-by` # tar fram updated by sektione
+        if (isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case=TRUE))) {
+            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
+            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]]);
+        }
     }
 
     min_retract <- min(data$retract_date, na.rm = TRUE)
