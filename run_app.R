@@ -21,8 +21,21 @@ run_retractor_app <- function(data = NULL) {
     # [] if retraction occurred, find date, and if no date found set date to NA
     # []
 
+    # Get retraction date from DOI
+    get_retraction_info <- function(doi) {
+        resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
+
+        metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
+
+        updated_by <- metadata$message$`updated-by` # tar fram updated by sektione
+        if (isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
+            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
+            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
+        }
+    }
+
     # 1. Handle data input (use dummy data if none provided)
-    if (is.null(data)) {
+    if (!is.null(data)) {
         message("No data provided. Using dummy data.")
         data <- data.frame(
             study_id = paste("Study", 1:10),
@@ -45,12 +58,12 @@ run_retractor_app <- function(data = NULL) {
         # Validate input data structure and lengths
         required_cols <- c("study_id", "yi", "vi", "doi")
         if (!all(required_cols %in% colnames(data))) {
-            stop("Input data must contain columns: study_id, yi, vi, and doi.")
+            # stop("Input data must contain columns: study_id, yi, vi, and doi.")
         }
 
         n <- length(data$study_id)
         if (length(data$yi) != n || length(data$vi) != n || length(data$doi) != n) {
-            stop("Columns study_id, yi, vi, and doi must all have the same length.")
+            # stop("Columns study_id, yi, vi, and doi must all have the same length.")
         }
 
         # Temporary example data used for testing
@@ -64,6 +77,9 @@ run_retractor_app <- function(data = NULL) {
             )
         )
 
+        print("data after changing dois to retraction dates")
+        print(data)
+
         # (study_id, yi, vi, retract_date)
         retract_date <- as.Date(rep(NA, length(data$doi)))
 
@@ -76,20 +92,13 @@ run_retractor_app <- function(data = NULL) {
 
         # new data with retract_date instead of doi
         data <- data.frame(data$study_id, data$yi, data$vi, retract_date)
+        colnames(data) <- sub("^data\\.", "", colnames(data))
+        # TODO: find better readable renamer function
+        
     }
 
-    # Get retraction date from DOI
-    get_retraction_info <- function(doi) {
-        resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
-
-        metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
-
-        updated_by <- metadata$message$`updated-by` # tar fram updated by sektione
-        if (isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
-            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
-            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
-        }
-    }
+    print("data after changing dois to retraction dates")
+    print(data)
 
     min_retract <- min(data$retract_date, na.rm = TRUE)
     max_retract <- max(data$retract_date, na.rm = TRUE)
