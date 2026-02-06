@@ -16,10 +16,9 @@ run_retractor_app <- function(data = NULL) {
 
     # TODO:
     # [x] hitta http get requester i R
-    # [] take in (study_id, yi, vi, doi)
+    # [x] take in (study_id, yi, vi, doi)
     # [] check if data formatted properly
-    # [] if retraction occurred, find date, and if no date found set date to NA
-    # []
+    # [x] if retraction occurred, find date, and if no date found set date to NA
 
     # Get retraction date from DOI
     get_retraction_info <- function(doi) {
