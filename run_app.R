@@ -7,7 +7,7 @@
 #' @import metafor
 #' @import dplyr
 #' @export
-run_retractor_app <- function(data = NULL) {
+run_retractor_app <- function(data) {
     # Load required libraries
     library(shiny)
     library(metafor)
@@ -34,7 +34,7 @@ run_retractor_app <- function(data = NULL) {
     }
 
     # 1. Handle data input (use dummy data if none provided)
-    if (!is.null(data)) {
+    if (is.null(data)) {
         message("No data provided. Using dummy data.")
         data <- data.frame(
             study_id = paste("Study", 1:10),
@@ -64,17 +64,6 @@ run_retractor_app <- function(data = NULL) {
         if (length(data$yi) != n || length(data$vi) != n || length(data$doi) != n) {
             # stop("Columns study_id, yi, vi, and doi must all have the same length.")
         }
-
-        # Temporary example data used for testing
-        data <- data.frame(
-            study_id = paste("Study", 1:2),
-            yi = c(0.2, 0.5),
-            vi = c(0.01, 0.02),
-            doi = c(
-                "10.1155/2022/3619308",
-                "10.3109/02656736.2012.706729"
-            )
-        )
 
         print("data after changing dois to retraction dates")
         print(data)
@@ -216,5 +205,16 @@ run_retractor_app <- function(data = NULL) {
 
 # Run the app when this script is executed
 if (!interactive()) {
-    run_retractor_app()
+    # Temporary example data used for testing
+    data <- data.frame(
+        study_id = paste("Study", 1:2),
+        yi = c(0.2, 0.5),
+        vi = c(0.01, 0.02),
+        doi = c(
+            "10.1155/2022/3619308",
+            "10.3109/02656736.2012.706729"
+        )
+    )
+
+    run_retractor_app(data)
 }
