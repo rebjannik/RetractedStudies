@@ -162,26 +162,57 @@ run_retractor_app <- function(data) {
             rma(yi = yi, vi = vi, data = dat, slab = study_id)
         })
 
+        meta_model_full <- reactive({
+            # Using metafor's rma (Random-Effects Model)
+            rma(yi = yi, vi = vi, data = data, slab = study_id)
+        })
+
         # D. Render the Forest Plot
         output$forest_plot <- renderPlot({
             # Get the model
             dat <- filtered_data()
-            res <- meta_model()
 
-            row_cols <- rep("black", nrow(dat))
+            res_filtered <- meta_model()
+            res_full <- meta_model_full()
+
+            row_count <- nrow(dat)
+
+            row_cols <- rep("black", row_count)
 
             if (isTRUE(input$highlight_retract) && !isTRUE(input$remove_retract)) {
                 row_cols[!is.na(dat$retract_date) & dat$retract_date <= input$timeline] <- "#FF0000"
             }
 
+            study_rows <- row_count:1
+
             # Draw forest plot
-            forest(res,
+            forest(res_filtered,
                 header = TRUE,
+                # rows = study_rows,
                 xlab = "Effect Size",
                 main = "Meta-Analysis (retracted)",
-                colout = row_cols
+                # mlab = "Updated model (retracted removed)",
+                colout = row_cols,
+                ylim = c(-3, row_count + 2),
+                addfit = FALSE,
                 # fg = row_cols
             )
+
+            addpoly(res_filtered,
+                row = 0,
+                mlab = "Updated model (retracted removed)",
+                col = "black",
+                border = "black"
+            )
+
+            if (isTRUE(input$remove_retract)) {
+                addpoly(res_full,
+                    row = -1,
+                    mlab = "Original model (all studies)",
+                    col = "red",
+                    border = "red"
+                )
+            }
         })
 
         # E. Render Summary Stats
