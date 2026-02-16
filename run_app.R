@@ -26,9 +26,14 @@ run_retractor_app <- function(data) {
 
         metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
 
-        updated_by <- metadata$message$`updated-by` # tar fram updated by sektione
-        if (isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
+        updated_by <- metadata$message$`updated-by` # tar fram updated-by sektionen
+        update_to <- metadata$message$`update-to` # tar fram update-to sektionen
+
+        if (!is.null(updated_by) && isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
             date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
+            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
+        } else if (!is.null(update_to) && isTRUE(grepl("retract", update_to[[1]]$type, ignore.case = TRUE))) {
+            date_from_json <- update_to[[1]]$updated$`date-parts`[[1]]
             retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
         }
     }
@@ -207,12 +212,13 @@ run_retractor_app <- function(data) {
 if (!interactive()) {
     # Temporary example data used for testing
     data <- data.frame(
-        study_id = paste("Study", 1:2),
-        yi = c(0.2, 0.5),
-        vi = c(0.01, 0.02),
+        study_id = paste("Study", 1:3),
+        yi = c(0.2, 0.5, -0.1),
+        vi = c(0.01, 0.02, 0.015),
         doi = c(
             "10.1155/2022/3619308",
-            "10.3109/02656736.2012.706729"
+            "10.3109/02656736.2012.706729",
+            "10.1039/c6tb02289h"
         )
     )
 
