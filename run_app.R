@@ -26,14 +26,14 @@ run_retractor_app <- function(data) {
 
         metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
 
-        updated_by <- metadata$message$`updated-by` # tar fram updated-by sektionen
         update_to <- metadata$message$`update-to` # tar fram update-to sektionen
+        updated_by <- metadata$message$`updated-by` # tar fram updated-by sektionen
 
-        if (!is.null(updated_by) && isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
-            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
-            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
-        } else if (!is.null(update_to) && isTRUE(grepl("retract", update_to[[1]]$type, ignore.case = TRUE))) {
+        if (!is.null(update_to) && isTRUE(grepl("retract", update_to[[1]]$type, ignore.case = TRUE))) {
             date_from_json <- update_to[[1]]$updated$`date-parts`[[1]]
+            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
+        } else if (!is.null(updated_by) && isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
+            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
             retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
         }
     }
