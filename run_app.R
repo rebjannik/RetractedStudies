@@ -2,12 +2,13 @@
 #'
 #' Launches a Shiny application to visualize and retract studies from a forest plot.
 #'
-#' @param data A dataframe containing columns 'study_id', 'yi', and 'vi'.
+#' @param data A dataframe containing columns 'study_id', 'yi', 'vi', and optionally 'doi'.
 #' @import shiny
 #' @import metafor
 #' @import dplyr
+#' @import httr2
 #' @export
-run_retractor_app <- function(data) {
+run_retractor_app <- function(data = NULL) {
     # Load required libraries
     library(shiny)
     library(metafor)
@@ -21,21 +22,54 @@ run_retractor_app <- function(data) {
     # [x] if retraction occurred, find date, and if no date found set date to NA
 
     # Get retraction date from DOI
-    get_retraction_info <- function(doi) {
-        resp <- req_perform(request(paste0("https://api.crossref.org/works/", doi)))
+    get_status_dates <- function(doi) {
+        # Initialize dates as NA
+        # Jag har kedjat requesten i en try catch för att hantera runtime errors
+        res <- list(retract_date = NA, eoc_date = NA)
 
-        metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
+        # Safe wrapper to handle API errors without crashing app
+        tryCatch(
+            {
+                # Check if DOI is valid string
+                if (is.na(doi) || doi == "") {
+                    return(res)
+                }
 
-        update_to <- metadata$message$`update-to` # tar fram update-to sektionen
-        updated_by <- metadata$message$`updated-by` # tar fram updated-by sektionen
+                req <- request(paste0("https://api.crossref.org/works/", doi))
+                resp <- req_perform(req)
+                metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
 
-        if (!is.null(update_to) && isTRUE(grepl("retract", update_to[[1]]$type, ignore.case = TRUE))) {
-            date_from_json <- update_to[[1]]$updated$`date-parts`[[1]]
-            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
-        } else if (!is.null(updated_by) && isTRUE(grepl("retract", updated_by[[1]]$type, ignore.case = TRUE))) {
-            date_from_json <- updated_by[[1]]$updated$`date-parts`[[1]]
-            retract_date[i] <- sprintf("%04d-%02d-%02d", date_from_json[[1]], date_from_json[[2]], date_from_json[[3]])
-        }
+                # Check update-to
+                updates <- metadata$message$`update-to`
+
+                if (!is.null(updates)) {
+                    for (update in updates) {
+                        u_type <- update$type
+                        u_date_parts <- update$updated$`date-parts`[[1]]
+
+                        # Ensure date parts exist
+                        if (!is.null(u_date_parts) && length(u_date_parts) >= 3) {
+                            u_date_str <- sprintf("%04d-%02d-%02d", u_date_parts[[1]], u_date_parts[[2]], u_date_parts[[3]])
+
+                            # Check for Retraction
+                            if (grepl("retract", u_type, ignore.case = TRUE)) {
+                                res$retract_date <- u_date_str
+                            }
+                            # Check for Expression of Concern
+                            else if (grepl("concern", u_type, ignore.case = TRUE)) {
+                                res$eoc_date <- u_date_str
+                            }
+                        }
+                    }
+                }
+            },
+            error = function(e) {
+                # light warning to keep the console clean, but verbose is possible
+                warning(paste("Failed to fetch DOI:", doi))
+            }
+        )
+
+        return(res)
     }
 
     # 1. Handle data input (use dummy data if none provided)
@@ -43,94 +77,80 @@ run_retractor_app <- function(data) {
         message("No data provided. Using dummy data.")
         data <- data.frame(
             study_id = paste("Study", 1:10),
-            yi = c(0.2, 0.5, -0.1, 0.3, 0.8, 0.1, -0.2, 0.4, 0.6, 0.05), # effect size from study i - mitten grejen
-            vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01), # sampling variance (confidence interval) - whiskers
-            retract_date = as.Date(c(
-                NA,
-                "2021-09-01",
-                NA,
-                NA,
-                "2023-06-11",
-                "2025-03-02",
-                "2021-01-31",
-                NA,
-                "2019-03-01",
-                NA
-            ))
+            yi = c(0.2, 0.5, -0.1, 0.3, 0.8, 0.1, -0.2, 0.4, 0.6, 0.05),
+            vi = c(0.01, 0.02, 0.015, 0.01, 0.03, 0.01, 0.02, 0.01, 0.025, 0.01),
+            retract_date = as.Date(c(NA, "2021-09-01", NA, NA, "2023-06-11", "2025-03-02", NA, NA, NA, NA)),
+            eoc_date = as.Date(c(NA, NA, "2020-05-15", NA, "2022-01-01", NA, "2021-01-31", NA, NA, NA))
         )
     } else {
-        # Validate input data structure and lengths
-        required_cols <- c("study_id", "yi", "vi", "doi")
-        if (!all(required_cols %in% colnames(data))) {
-            # stop("Input data must contain columns: study_id, yi, vi, and doi.")
-        }
+        # Real data processing
+        message("Fetching status from CrossRef (this may take a moment)...")
 
-        n <- length(data$study_id)
-        if (length(data$yi) != n || length(data$vi) != n || length(data$doi) != n) {
-            # stop("Columns study_id, yi, vi, and doi must all have the same length.")
-        }
+        # Initialize columns
+        n <- nrow(data)
+        retract_dates <- rep(NA, n)
+        eoc_dates <- rep(NA, n)
 
-        print("data after changing dois to retraction dates")
-        print(data)
-
-        # (study_id, yi, vi, retract_date)
-        retract_date <- as.Date(rep(NA, length(data$doi)))
+        # Use standard text progress bar instead of Shiny withProgress
+        pb <- txtProgressBar(min = 0, max = n, style = 3)
 
         # loopa för varje DOI
-        for (i in 1:length(data$doi)) {
-            doi <- data$doi[i]
-
-            retract_date[i] <- get_retraction_info(doi)
+        for (i in 1:n) {
+            if (!is.null(data$doi[i]) && !is.na(data$doi[i]) && data$doi[i] != "") {
+                info <- get_status_dates(data$doi[i])
+                retract_dates[i] <- info$retract_date
+                eoc_dates[i] <- info$eoc_date
+            }
+            setTxtProgressBar(pb, i)
         }
+        close(pb)
 
-        # new data with retract_date instead of doi
-        data <- data.frame(data$study_id, data$yi, data$vi, retract_date)
-        colnames(data) <- sub("^data\\.", "", colnames(data))
-        # TODO: find better readable renamer function
-        
+        data$retract_date <- as.Date(retract_dates)
+        data$eoc_date <- as.Date(eoc_dates)
     }
 
-    print("data after changing dois to retraction dates")
-    print(data)
+    # Calculate Timeline Range
+    all_dates <- c(data$retract_date, data$eoc_date)
+    all_dates <- all_dates[!is.na(all_dates)]
 
-    min_retract <- min(data$retract_date, na.rm = TRUE)
-    max_retract <- max(data$retract_date, na.rm = TRUE)
-
-    min_retract <- seq.Date(min_retract, by = "-1 month", length.out = 2)[2]
+    if (length(all_dates) > 0) {
+        min_date <- min(all_dates)
+        max_date <- max(all_dates)
+        start_date <- seq.Date(min_date, by = "-1 month", length.out = 2)[2]
+    } else {
+        min_date <- Sys.Date() - 365
+        max_date <- Sys.Date()
+        start_date <- min_date
+    }
 
     # 2. Define UI
     ui <- fluidPage(
-        titlePanel("Forest Plot retractor"),
+        titlePanel("Forest Plot Retractor & EoC"),
         sidebarLayout(
             sidebarPanel(
                 h4("Manage Studies"),
-                helpText("Uncheck a study to retract it from the meta-analysis."),
-
-                # This checkbox group is dynamic based on the data
+                helpText("Filter studies based on their status."),
                 uiOutput("study_selector"),
-                checkboxInput(
-                    "highlight_retract",
-                    "Highlight retracted Studies",
-                    value = FALSE
-                ),
-                checkboxInput(
-                    "remove_retract",
-                    "Remove retracted Studies",
-                    value = FALSE
-                ),
+                hr(),
+                h4("Highlighting"),
+                checkboxInput("highlight_retract", "Highlight Retracted (Red)", value = TRUE),
+                checkboxInput("highlight_eoc", "Highlight EoC (Orange)", value = TRUE),
+                hr(),
+                h4("Filtering"),
+                checkboxInput("remove_retract", "Remove Retracted", value = FALSE),
+                checkboxInput("remove_eoc", "Remove EoC", value = FALSE),
                 sliderInput(
                     "timeline",
                     "Timeline (Current Date):",
-                    min_retract, # min value
-                    max_retract, # max value
-                    min_retract, # start value
+                    min = min_date,
+                    max = max_date,
+                    value = max_date, # Default to showing latest status
                     timeFormat = "%Y-%m-%d"
                 ),
                 hr(),
                 tableOutput("stats_summary")
             ),
             mainPanel(
-                # The Plot
                 plotOutput("forest_plot", height = "600px")
             )
         )
@@ -141,7 +161,7 @@ run_retractor_app <- function(data) {
         # A. Render the Checkboxes dynamically based on input data
         output$study_selector <- renderUI({
             checkboxGroupInput("selected_studies",
-                "Include Studies:",
+                "Include Studies manually:",
                 choices = data$study_id,
                 selected = data$study_id
             ) # Select all by default
@@ -150,11 +170,18 @@ run_retractor_app <- function(data) {
         # B. Reactive: Filter the data based on checkboxes
         filtered_data <- reactive({
             req(input$selected_studies) # Ensure at least one is selected
-
             dat <- data %>% filter(study_id %in% input$selected_studies)
 
+            # Remove Retracted based on timeline
             if (isTRUE(input$remove_retract)) {
+                # Keep if NO retraction date OR retraction date is in the future relative to timeline
                 dat <- filter(dat, is.na(retract_date) | retract_date > input$timeline)
+            }
+
+            # Remove EoC based on timeline
+            if (isTRUE(input$remove_eoc)) {
+                # Keep if NO EoC date OR EoC date is in the future relative to timeline
+                dat <- filter(dat, is.na(eoc_date) | eoc_date > input$timeline)
             }
 
             dat
@@ -163,6 +190,10 @@ run_retractor_app <- function(data) {
         # C. Reactive: Calculate the Meta-Analysis
         meta_model <- reactive({
             dat <- filtered_data()
+            if (nrow(dat) < 1) {
+                return(NULL)
+            }
+
             # Using metafor's rma (Random-Effects Model)
             rma(yi = yi, vi = vi, data = dat, slab = study_id)
         })
@@ -176,53 +207,78 @@ run_retractor_app <- function(data) {
         output$forest_plot <- renderPlot({
             # Get the model
             dat <- filtered_data()
-
             res_filtered <- meta_model()
             res_full <- meta_model_full()
 
-            row_count <- nrow(dat)
-
-            row_cols <- rep("black", row_count)
-
-            if (isTRUE(input$highlight_retract) && !isTRUE(input$remove_retract)) {
-                row_cols[!is.na(dat$retract_date) & dat$retract_date <= input$timeline] <- "#FF0000"
+            if (is.null(res_filtered)) {
+                return(NULL)
             }
 
-            study_rows <- row_count:1
+            row_count <- nrow(dat)
+
+            # Color logic
+            # Default color
+            row_cols <- rep("black", row_count)
+
+            # 1. Apply Orange for Expression of Concern (EoC)
+            # Logic: If Highlight is ON AND EoC date exists AND EoC date is before timeline
+            if (isTRUE(input$highlight_eoc)) {
+                is_eoc <- !is.na(dat$eoc_date) & dat$eoc_date <= input$timeline
+                row_cols[is_eoc] <- "#FFA500" # Orange
+            }
+
+            # 2. Apply Red for Retraction (Overwrites EoC if both are present)
+            # Logic: If Highlight is ON AND Retract date exists AND Retract date is before timeline
+            if (isTRUE(input$highlight_retract)) {
+                is_retracted <- !is.na(dat$retract_date) & dat$retract_date <= input$timeline
+                row_cols[is_retracted] <- "#FF0000" # Red
+            }
 
             # Draw forest plot
             forest(res_filtered,
                 header = TRUE,
                 # rows = study_rows,
                 xlab = "Effect Size",
-                main = "Meta-Analysis (retracted)",
+                main = "Meta-Analysis Status Monitor",
                 # mlab = "Updated model (retracted removed)",
                 colout = row_cols,
-                ylim = c(-3, row_count + 2),
-                addfit = FALSE,
+                ylim = c(-3, row_count + 3), # Added space for legend
+                addfit = FALSE
                 # fg = row_cols
             )
 
             addpoly(res_filtered,
                 row = 0,
-                mlab = "Updated model (retracted removed)",
+                mlab = "Current Model (Filtered)",
                 col = "black",
                 border = "black"
             )
 
-            if (isTRUE(input$remove_retract)) {
+            if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc)) {
                 addpoly(res_full,
                     row = -1,
-                    mlab = "Original model (all studies)",
-                    col = "red",
-                    border = "red"
+                    mlab = "Original Model (All Studies)",
+                    col = "gray",
+                    border = "gray",
+                    lty = "dotted"
                 )
             }
+
+            # Add Legend
+            legend("topleft",
+                legend = c("Retracted", "Expression of Concern", "Active"),
+                fill = c("red", "orange", "black"),
+                bty = "n", cex = 0.8
+            )
         })
 
         # E. Render Summary Stats
         output$stats_summary <- renderTable({
             res <- meta_model()
+            if (is.null(res)) {
+                return(data.frame(Message = "No studies selected"))
+            }
+
             data.frame(
                 Metric = c("Pooled Estimate", "I^2 (Heterogeneity)", "P-value"),
                 Value = c(
@@ -238,7 +294,6 @@ run_retractor_app <- function(data) {
     shinyApp(ui, server)
 }
 
-
 # Run the app when this script is executed
 if (!interactive()) {
     # Temporary example data used for testing
@@ -247,11 +302,10 @@ if (!interactive()) {
         yi = c(0.2, 0.5, -0.1),
         vi = c(0.01, 0.02, 0.015),
         doi = c(
-            "10.1155/2022/3619308",
-            "10.3109/02656736.2012.706729",
-            "10.1039/c6tb02289h"
+            "10.1155/2022/3619308", # Retracted
+            "10.1016/j.jbi.2008.05.006", # Normal
+            "10.1073/pnas.1602418113" # Has Concern/Retraction history
         )
     )
-
     run_retractor_app(data)
 }
