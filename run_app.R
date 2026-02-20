@@ -298,9 +298,9 @@ run_retractor_app <- function(data = NULL) {
 if (!interactive()) {
     # Temporary example data used for testing
     data <- data.frame(
-        study_id = paste("Study", 1:3),
-        yi = c(0.2, 0.5, -0.1),
-        vi = c(0.01, 0.02, 0.015),
+        study_id = paste("Study", 1:4),
+        yi = c(0.2, 0.5, -0.1, 0.3),
+        vi = c(0.01, 0.02, 0.015, 0.012),
         doi = c(
             "10.1155/2022/3619308", # Retracted
             "10.1016/j.jbi.2008.05.006", # Normal
