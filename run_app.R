@@ -38,32 +38,11 @@ run_retractor_app <- function(data = NULL) {
                 metadata <- resp_body_json(resp) # nu borde jsonen vara formatterad för att man ska kunna jobba med den.
 
                 # Check update-to
-                updates <- metadata$message$`update-to`
+                update_to <- metadata$message$`update-to`
+                updated_by <- metadata$message$`updated-by`
 
-                if (!is.null(updates)) {
-                    for (update in updates) {
-                        u_type <- update$type
-                        u_date_parts <- update$updated$`date-parts`[[1]]
-
-                        # Ensure date parts exist
-                        if (!is.null(u_date_parts) && length(u_date_parts) >= 3) {
-                            u_date_str <- sprintf("%04d-%02d-%02d", u_date_parts[[1]], u_date_parts[[2]], u_date_parts[[3]])
-
-                            retraction_keywords <- c("retract", "removal", "withdraw", "cancelled", "redact")
-
-                            # We assume that an article cannot be retracted and have an expression of concern simultaneously.
-
-                            # Check for Retraction
-                            if (grepl(paste(retraction_keywords, collapse = "|"), u_type, ignore.case = TRUE)) {
-                                res$retract_date <- u_date_str
-                            }
-                            # Check for Expression of Concern
-                            else if (grepl("concern", u_type, ignore.case = TRUE)) {
-                                res$eoc_date <- u_date_str
-                            }
-                        }
-                    }
-                }
+                res <- get_dates(res, update_to) # try getting date for update-to field
+                res <- get_dates(res, updated_by) # try getting date for updated-by field
             },
             error = function(e) {
                 # light warning to keep the console clean, but verbose is possible
@@ -72,6 +51,36 @@ run_retractor_app <- function(data = NULL) {
         )
 
         return(res)
+    }
+
+    # Get date of retraction or eoc from updates list
+    get_dates <- function(res, updates){
+        if (!is.null(updates)) {
+            for (update in updates) {
+                u_type <- update$type
+                u_date_parts <- update$updated$`date-parts`[[1]]
+
+                # Ensure date parts exist
+                if (!is.null(u_date_parts) && length(u_date_parts) >= 3) {
+                    u_date_str <- sprintf("%04d-%02d-%02d", u_date_parts[[1]], u_date_parts[[2]], u_date_parts[[3]])
+
+                    retraction_keywords <- c("retract", "removal", "withdraw", "cancelled", "redact")
+
+                    # We assume that an article cannot be retracted and have an expression of concern simultaneously.
+
+                    # Check for Retraction
+                    if (grepl(paste(retraction_keywords, collapse = "|"), u_type, ignore.case = TRUE)) {
+                        res$retract_date <- u_date_str
+                    }
+                    # Check for Expression of Concern
+                    else if (grepl("concern", u_type, ignore.case = TRUE)) {
+                        res$eoc_date <- u_date_str
+                    }
+                }
+            }
+        }
+
+        return (res)
     }
 
     # 1. Handle data input (use dummy data if none provided)
@@ -120,11 +129,10 @@ run_retractor_app <- function(data = NULL) {
     if (length(all_dates) > 0) {
         min_date <- min(all_dates)
         max_date <- max(all_dates)
-        start_date <- seq.Date(min_date, by = "-1 month", length.out = 2)[2]
+        min_date <- seq.Date(min_date, by = "-1 month", length.out = 2)[2]
     } else {
         min_date <- Sys.Date() - 365
         max_date <- Sys.Date()
-        start_date <- min_date
     }
 
     # 2. Define UI
@@ -302,11 +310,12 @@ run_retractor_app <- function(data = NULL) {
 if (!interactive()) {
     # Temporary example data used for testing
     data <- data.frame(
-        study_id = paste("Study", 1:3),
-        yi = c(0.2, 0.5, -0.1),
-        vi = c(0.01, 0.02, 0.015),
+        study_id = paste("Study", 1:4),
+        yi = c(0.2, 0.5, -0.1, 0.3),
+        vi = c(0.01, 0.02, 0.015, 0.01),
         doi = c(
-            "10.1155/2022/3619308", # Retracted
+            "10.1155/2022/3619308", # Retracted (updated-by)
+            "10.1177/17588359231172420", # Retracted (update-to)
             "10.1016/j.jbi.2008.05.006", # Normal
             "10.1073/pnas.1602418113" # Has Concern/Retraction history
         )
