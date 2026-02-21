@@ -16,8 +16,6 @@ run_retractor_app <- function(data = NULL) {
     library(httr2)
 
     # TODO:
-    # [x] hitta http get requester i R
-    # [x] take in (study_id, yi, vi, doi)
     # [] check if data formatted properly
     # [x] if retraction occurred, find date, and if no date found set date to NA
 
@@ -51,8 +49,12 @@ run_retractor_app <- function(data = NULL) {
                         if (!is.null(u_date_parts) && length(u_date_parts) >= 3) {
                             u_date_str <- sprintf("%04d-%02d-%02d", u_date_parts[[1]], u_date_parts[[2]], u_date_parts[[3]])
 
+                            retraction_keywords <- c("retract", "removal", "withdraw", "cancelled", "redact")
+
+                            # We assume that an article cannot be retracted and have an expression of concern simultaneously.
+
                             # Check for Retraction
-                            if (grepl("retract", u_type, ignore.case = TRUE)) {
+                            if (grepl(paste(retraction_keywords, collapse = "|"), u_type, ignore.case = TRUE)) {
                                 res$retract_date <- u_date_str
                             }
                             # Check for Expression of Concern
@@ -108,6 +110,8 @@ run_retractor_app <- function(data = NULL) {
         data$retract_date <- as.Date(retract_dates)
         data$eoc_date <- as.Date(eoc_dates)
     }
+
+    print(data)
 
     # Calculate Timeline Range
     all_dates <- c(data$retract_date, data$eoc_date)
