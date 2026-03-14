@@ -1,88 +1,216 @@
-app_server <- function(data) {
+app_server <- function(initial_data = NULL) {
     server <- function(input, output, session) {
-        # A. Render the Checkboxes dynamically based on input data
-        output$study_selector <- renderUI({
-            checkboxGroupInput("selected_studies",
-                "Include Studies manually:",
-                choices = data$study_id,
-                selected = data$study_id
-            ) # Select all by default
+        editable_data <- reactiveVal(empty_study_template())
+        analysis_data <- reactiveVal(NULL)
+        analysis_ready <- reactiveVal(FALSE)
+
+        if (!is.null(initial_data)) {
+            seeded <- tryCatch(
+                normalize_study_data(initial_data),
+                error = function(e) empty_study_template()
+            )
+            editable_data(seeded)
+        }
+
+        output$import_table <- DT::renderDT({
+            DT::datatable(
+                editable_data()[, required_study_columns(), drop = FALSE],
+                rownames = FALSE,
+                editable = TRUE,
+                options = list(pageLength = 10, lengthChange = FALSE)
+            )
         })
 
-        # B. Reactive: Filter the data based on checkboxes
-        filtered_data <- reactive({
-            req(input$selected_studies) # Ensure at least one is selected
-            dat <- data %>% filter(study_id %in% input$selected_studies)
+        observeEvent(input$import_csv, {
+            req(input$csv_file)
 
-            # Remove Retracted based on timeline
-            if (isTRUE(input$remove_retract)) {
-                # Keep if NO retraction date OR retraction date is in the future relative to timeline
-                dat <- filter(dat, is.na(retract_date) | retract_date > input$timeline)
+            imported <- tryCatch(
+                import_study_csv(input$csv_file$datapath),
+                error = function(e) e
+            )
+
+            if (inherits(imported, "error")) {
+                showNotification(imported$message, type = "error")
+                return()
             }
 
-            # Remove EoC based on timeline
+            editable_data(imported[, required_study_columns(), drop = FALSE])
+            analysis_ready(FALSE)
+            showNotification("CSV imported. You can edit values in the table before analysis.", type = "message")
+        })
+
+        observeEvent(input$import_table_cell_edit, {
+            info <- input$import_table_cell_edit
+            dat <- editable_data()
+
+            row <- info$row
+            col <- info$col
+            value <- info$value
+            col_name <- names(dat)[col]
+
+            if (col_name %in% c("yi", "vi")) {
+                dat[row, col] <- suppressWarnings(as.numeric(value))
+            } else {
+                dat[row, col] <- as.character(value)
+            }
+
+            editable_data(dat)
+            analysis_ready(FALSE)
+        })
+
+        observeEvent(input$add_row, {
+            dat <- editable_data()
+            dat[nrow(dat) + 1, ] <- list("", NA_real_, NA_real_, "")
+            editable_data(dat)
+            analysis_ready(FALSE)
+        })
+
+        observeEvent(input$remove_row, {
+            dat <- editable_data()
+            if (nrow(dat) < 1) {
+                return()
+            }
+
+            dat <- dat[-nrow(dat), , drop = FALSE]
+            if (nrow(dat) < 1) {
+                dat <- empty_study_template()
+            }
+
+            editable_data(dat)
+            analysis_ready(FALSE)
+        })
+
+        observeEvent(input$enter_analysis, {
+            normalized <- tryCatch(
+                normalize_study_data(editable_data()),
+                error = function(e) e
+            )
+            if (inherits(normalized, "error")) {
+                showNotification(normalized$message, type = "error")
+                return()
+            }
+
+            check <- validate_study_data(normalized)
+            if (!isTRUE(check$valid)) {
+                showNotification(check$message, type = "error")
+                return()
+            }
+
+            normalized$study_id <- make.unique(normalized$study_id, sep = "_")
+            enriched <- fetch_status_dates_for_dataset(normalized, session = session)
+            analysis_data(enriched)
+            analysis_ready(TRUE)
+
+            updateCheckboxGroupInput(
+                session,
+                "selected_studies",
+                choices = enriched$study_id,
+                selected = enriched$study_id
+            )
+        })
+
+        output$analysis_ready <- reactive({
+            analysis_ready()
+        })
+        outputOptions(output, "analysis_ready", suspendWhenHidden = FALSE)
+
+        output$study_selector <- renderUI({
+            req(analysis_ready())
+            dat <- analysis_data()
+            checkboxGroupInput(
+                "selected_studies",
+                "Include Studies manually:",
+                choices = dat$study_id,
+                selected = dat$study_id
+            )
+        })
+
+        output$timeline_ui <- renderUI({
+            req(analysis_ready())
+            dates <- timeline_range(analysis_data())
+            sliderInput(
+                "timeline",
+                "Timeline (Current Date):",
+                min = dates$min,
+                max = dates$max,
+                value = dates$max,
+                timeFormat = "%Y-%m-%d"
+            )
+        })
+
+        filtered_data <- reactive({
+            req(analysis_ready(), input$timeline)
+
+            dat <- analysis_data()
+
+            selected <- input$selected_studies
+            if (is.null(selected) || length(selected) == 0) {
+                return(dat[0, , drop = FALSE])
+            }
+
+            dat <- dat %>% dplyr::filter(study_id %in% selected)
+
+            if (isTRUE(input$remove_retract)) {
+                dat <- dplyr::filter(dat, is.na(retract_date) | retract_date > input$timeline)
+            }
+
             if (isTRUE(input$remove_eoc)) {
-                # Keep if NO EoC date OR EoC date is in the future relative to timeline
-                dat <- filter(dat, is.na(eoc_date) | eoc_date > input$timeline)
+                dat <- dplyr::filter(dat, is.na(eoc_date) | eoc_date > input$timeline)
             }
 
             dat
         })
 
-        # C. Reactive: Calculate the Meta-Analysis
         meta_model <- reactive({
             fit_meta_model(filtered_data())
         })
 
         meta_model_full <- reactive({
-            fit_meta_model(data)
+            req(analysis_ready())
+            fit_meta_model(analysis_data())
         })
 
-        # D. Render the Forest Plot
         output$forest_plot <- renderPlot({
-            # Get the model
+            req(analysis_ready(), input$timeline)
+
             dat <- filtered_data()
+            if (nrow(dat) < 1) {
+                plot.new()
+                text(0.5, 0.5, "No studies selected")
+                return()
+            }
+
             res_filtered <- meta_model()
             res_full <- meta_model_full()
-
             if (is.null(res_filtered)) {
-                return(NULL)
+                return()
             }
 
             row_count <- nrow(dat)
-
-            # Color logic
-            # Default color
             row_cols <- rep("black", row_count)
 
-            # 1. Apply Orange for Expression of Concern (EoC)
-            # Logic: If Highlight is ON AND EoC date exists AND EoC date is before timeline
             if (isTRUE(input$highlight_eoc)) {
                 is_eoc <- !is.na(dat$eoc_date) & dat$eoc_date <= input$timeline
-                row_cols[is_eoc] <- "#FFA500" # Orange
+                row_cols[is_eoc] <- "#FFA500"
             }
 
-            # 2. Apply Red for Retraction (Overwrites EoC if both are present)
-            # Logic: If Highlight is ON AND Retract date exists AND Retract date is before timeline
             if (isTRUE(input$highlight_retract)) {
                 is_retracted <- !is.na(dat$retract_date) & dat$retract_date <= input$timeline
-                row_cols[is_retracted] <- "#FF0000" # Red
+                row_cols[is_retracted] <- "#FF0000"
             }
 
-            # Draw forest plot
-            forest(res_filtered,
+            forest(
+                res_filtered,
                 header = TRUE,
-                # rows = study_rows,
                 xlab = "Effect Size",
                 main = "Meta-Analysis Status Monitor",
-                # mlab = "Updated model (retracted removed)",
                 colout = row_cols,
-                ylim = c(-3, row_count + 3), # Added space for legend
+                ylim = c(-3, row_count + 3),
                 addfit = FALSE
-                # fg = row_cols
             )
 
-            addpoly(res_filtered,
+            addpoly(
+                res_filtered,
                 row = 0,
                 mlab = "Current Model (Filtered)",
                 col = "black",
@@ -90,7 +218,8 @@ app_server <- function(data) {
             )
 
             if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc)) {
-                addpoly(res_full,
+                addpoly(
+                    res_full,
                     row = -1,
                     mlab = "Original Model (All Studies)",
                     col = "gray",
@@ -99,16 +228,16 @@ app_server <- function(data) {
                 )
             }
 
-            # Add Legend
-            legend("topleft",
+            legend(
+                "topleft",
                 legend = c("Retracted", "Expression of Concern", "Active"),
                 fill = c("red", "orange", "black"),
                 bty = "n", cex = 0.8
             )
         })
 
-        # E. Render Summary Stats
         output$stats_summary <- renderTable({
+            req(analysis_ready())
             res <- meta_model()
             if (is.null(res)) {
                 return(data.frame(Message = "No studies selected"))

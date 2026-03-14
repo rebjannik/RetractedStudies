@@ -21,6 +21,7 @@ Open R and run:
 
 ```r
 install.packages(c('shiny','metafor','dplyr', 'httr2'), repos = 'https://cloud.r-project.org/')
+install.packages(c('DT'), repos = 'https://cloud.r-project.org/')
 ```
 
 Optionally, for package development utilities:
@@ -50,10 +51,12 @@ When started the app will print a local URL such as `http://127.0.0.1:6170` — 
 
 ## Usage guide
 
-- Open the app in a browser, then uncheck studies in the sidebar to redact them from the meta-analysis. The forest plot and summary statistics update automatically.
+- Import a CSV with columns `study_id`, `yi`, `vi`, and `doi` using the `Import from CSV` button.
+- Edit values directly in the table if needed.
+- Click `Enter Analysis` to fetch study status from DOI and open the existing forest plot/timeline controls.
+- Use sidebar controls to filter or highlight studies; the forest plot and summary statistics update automatically.
 
 Files of interest:
 
 - [run_app.R](run_app.R) — app launcher and Shiny app source.
 - [Data/data.R](Data/data.R) — example dataset included with documentation.
-

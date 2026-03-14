@@ -1,4 +1,4 @@
-app_ui <- function(min_date, max_date) {
+app_ui <- function() {
     fluidPage(
         tags$head(
             tags$style(HTML("\n                :root {
@@ -61,6 +61,32 @@ app_ui <- function(min_date, max_date) {
                     font-size: 12px;
                     text-transform: uppercase;
                     letter-spacing: 0.06em;
+                }
+
+                .import-stage {
+                    background: var(--panel);
+                    border: 1px solid var(--ring);
+                    border-radius: 14px;
+                    box-shadow: 0 10px 20px rgba(31, 42, 51, 0.08);
+                    padding: 14px;
+                    margin-bottom: 12px;
+                }
+
+                .import-stage h3 {
+                    margin-top: 0;
+                    margin-bottom: 6px;
+                    color: #13445a;
+                }
+
+                .import-stage .help-block {
+                    color: var(--muted);
+                }
+
+                .import-actions {
+                    display: flex;
+                    gap: 10px;
+                    flex-wrap: wrap;
+                    margin-top: 10px;
                 }
 
                 .split-layout {
@@ -194,68 +220,80 @@ app_ui <- function(min_date, max_date) {
                 class = "focus-header",
                 div(
                     h1("Forest Plot Retractor & EoC"),
-                    p("Split-view focus mode: adjust controls in the left rail and inspect model output on the analysis canvas.")
+                    p("Import studies first, then review the live analysis in a split-view workspace.")
                 ),
-                div(class = "status-chip", "Live Analysis")
+                div(class = "status-chip", "Analysis Workspace")
             ),
             div(
-                class = "split-layout",
-                div(
-                    class = "control-rail",
-                    div(
-                        class = "rail-section",
-                        h4("Studies"),
-                        helpText("Choose which studies are included in the active model."),
-                        uiOutput("study_selector")
-                    ),
-                    div(
-                        class = "rail-section",
-                        h4("Highlight"),
-                        checkboxInput("highlight_retract", "Highlight Retracted", value = TRUE),
-                        checkboxInput("highlight_eoc", "Highlight EoC", value = TRUE)
-                    ),
-                    div(
-                        class = "rail-section",
-                        h4("Exclude Rules"),
-                        checkboxInput("remove_retract", "Remove Retracted", value = FALSE),
-                        checkboxInput("remove_eoc", "Remove EoC", value = FALSE)
-                    ),
-                    div(
-                        class = "rail-section",
-                        h4("Timeline"),
-                        sliderInput(
-                            "timeline",
-                            "Current Date:",
-                            min = min_date,
-                            max = max_date,
-                            value = max_date,
-                            timeFormat = "%Y-%m-%d"
-                        )
-                    )
+                class = "import-stage",
+                h3("Import Study Data"),
+                helpText("Required CSV columns: study_id, yi, vi, doi"),
+                fluidRow(
+                    column(8, fileInput("csv_file", NULL, accept = c(".csv"))),
+                    column(4, br(), actionButton("import_csv", "Import from CSV", class = "btn-primary"))
                 ),
+                DT::DTOutput("import_table"),
                 div(
-                    class = "analysis-stage",
+                    class = "import-actions",
+                    actionButton("add_row", "Add Row"),
+                    actionButton("remove_row", "Remove Last Row"),
+                    actionButton("enter_analysis", "Enter Analysis", class = "btn-success")
+                )
+            ),
+            conditionalPanel(
+                condition = "output.analysis_ready",
+                div(
+                    class = "split-layout",
                     div(
-                        class = "summary-strip",
+                        class = "control-rail",
                         div(
-                            class = "strip-card",
-                            h4("Model Snapshot"),
-                            tableOutput("stats_summary")
+                            class = "rail-section",
+                            h4("Studies"),
+                            helpText("Choose which studies are included in the active model."),
+                            uiOutput("study_selector")
                         ),
                         div(
-                            class = "strip-card",
-                            h4("Color Guide"),
-                            div(
-                                class = "legend-inline",
-                                div(class = "legend-item", span(class = "dot active"), "Active"),
-                                div(class = "legend-item", span(class = "dot eoc"), "Expression of Concern"),
-                                div(class = "legend-item", span(class = "dot retracted"), "Retracted")
-                            )
+                            class = "rail-section",
+                            h4("Highlight"),
+                            checkboxInput("highlight_retract", "Highlight Retracted", value = TRUE),
+                            checkboxInput("highlight_eoc", "Highlight EoC", value = TRUE)
+                        ),
+                        div(
+                            class = "rail-section",
+                            h4("Exclude Rules"),
+                            checkboxInput("remove_retract", "Remove Retracted", value = FALSE),
+                            checkboxInput("remove_eoc", "Remove EoC", value = FALSE)
+                        ),
+                        div(
+                            class = "rail-section",
+                            h4("Timeline"),
+                            uiOutput("timeline_ui")
                         )
                     ),
                     div(
-                        class = "plot-wrap",
-                        plotOutput("forest_plot", height = "690px")
+                        class = "analysis-stage",
+                        div(
+                            class = "summary-strip",
+                            div(
+                                class = "strip-card",
+                                h4("Model Snapshot"),
+                                tableOutput("stats_summary")
+                            ),
+                            div(
+                                class = "strip-card",
+                                h4("Color Guide"),
+                                div(
+                                    class = "legend-inline",
+                                    div(class = "legend-item", span(class = "dot active"), "Active"),
+                                    div(class = "legend-item", span(class = "dot eoc"), "Expression of Concern"),
+                                    div(class = "legend-item", span(class = "dot retracted"), "Retracted")
+                                )
+                            )
+                        ),
+                        div(
+                            class = "plot-wrap",
+                            plotOutput("forest_plot", height = "690px")
+                        )
                     )
                 )
             )
