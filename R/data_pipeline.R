@@ -98,7 +98,10 @@ validate_study_data <- function(dat) {
 }
 
 import_study_csv <- function(path) {
-    dat <- read.csv(path, stringsAsFactors = FALSE, check.names = FALSE)
+    seps <- c(";", ",")
+    first_line <- readLines(path, n = 1)
+    sep <- seps[sapply(seps, function(x) grepl(x, first_line))][1]
+    dat <- read.csv(path, sep = sep, stringsAsFactors = FALSE, check.names = FALSE)
     normalize_study_data(dat)
 }
 
