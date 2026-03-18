@@ -236,6 +236,71 @@ app_server <- function(initial_data = NULL) {
             )
         })
 
+        output$download_plot <- downloadHandler(
+            filename = function() {
+                paste0("forest_plot_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".png")
+            },
+            content = function(file) {
+                dat <- filtered_data()
+                res_filtered <- meta_model()
+                res_full <- meta_model_full()
+
+                row_count <- nrow(dat)
+                plot_height <- max(600, row_count * 40 + 200)
+                png(file, width = 1200, height = plot_height, res = 96)
+
+                row_cols <- rep("black", row_count)
+
+                if (isTRUE(input$highlight_eoc)) {
+                    is_eoc <- !is.na(dat$eoc_date) & dat$eoc_date <= input$timeline
+                    row_cols[is_eoc] <- "#FFA500"
+                }
+
+                if (isTRUE(input$highlight_retract)) {
+                    is_retracted <- !is.na(dat$retract_date) & dat$retract_date <= input$timeline
+                    row_cols[is_retracted] <- "#FF0000"
+                }
+
+                forest(
+                    res_filtered,
+                    header = TRUE,
+                    xlab = "Effect Size",
+                    main = "Meta-Analysis Status Monitor",
+                    colout = row_cols,
+                    ylim = c(-3, row_count + 3),
+                    addfit = FALSE
+                )
+
+                addpoly(
+                    res_filtered,
+                    row = 0,
+                    mlab = "Current Model (Filtered)",
+                    col = "black",
+                    border = "black"
+                )
+
+                if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc)) {
+                    addpoly(
+                        res_full,
+                        row = -1,
+                        mlab = "Original Model (All Studies)",
+                        col = "gray",
+                        border = "gray",
+                        lty = "dotted"
+                    )
+                }
+
+                legend(
+                    "topleft",
+                    legend = c("Retracted", "Expression of Concern", "Active"),
+                    fill = c("red", "orange", "black"),
+                    bty = "n", cex = 0.8
+                )
+
+                dev.off()
+            }
+        )
+
         output$stats_summary <- renderTable({
             req(analysis_ready())
             res <- meta_model()

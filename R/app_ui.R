@@ -292,6 +292,7 @@ app_ui <- function() {
                         ),
                         div(
                             class = "plot-wrap",
+                            downloadButton("download_plot", "Download Plot"),
                             plotOutput("forest_plot", height = "690px")
                         )
                     )
