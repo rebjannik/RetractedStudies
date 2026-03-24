@@ -186,6 +186,7 @@ app_ui <- function() {
                 .dot.active { background: #111827; }
                 .dot.eoc { background: var(--accent-2); }
                 .dot.retracted { background: var(--danger); }
+                .dot.pubpeer { background: #446058; }
 
                 .plot-wrap {
                     border: 1px dashed #c9dce6;
@@ -256,13 +257,21 @@ app_ui <- function() {
                             class = "rail-section",
                             h4("Highlight"),
                             checkboxInput("highlight_retract", "Highlight Retracted", value = TRUE),
-                            checkboxInput("highlight_eoc", "Highlight EoC", value = TRUE)
+                            checkboxInput("highlight_eoc", "Highlight EoC", value = TRUE),
+                            checkboxInput("highlight_pubpeer", "Highlight PubPeer Flagged", value = TRUE)
                         ),
                         div(
                             class = "rail-section",
                             h4("Exclude Rules"),
                             checkboxInput("remove_retract", "Remove Retracted", value = FALSE),
-                            checkboxInput("remove_eoc", "Remove EoC", value = FALSE)
+                            checkboxInput("remove_eoc", "Remove EoC", value = FALSE),
+                            checkboxInput("remove_pubpeer", "Remove PubPeer Flagged", value = FALSE)
+                        ),
+                        div(
+                            class = "rail-section",
+                            h4("PubPeer"),
+                            helpText("Flag studies with at least N comments on PubPeer."),
+                            numericInput("pubpeer_threshold", "Comment threshold (N):", value = 1, min = 1, step = 1)
                         ),
                         div(
                             class = "rail-section",
@@ -286,7 +295,8 @@ app_ui <- function() {
                                     class = "legend-inline",
                                     div(class = "legend-item", span(class = "dot active"), "Active"),
                                     div(class = "legend-item", span(class = "dot eoc"), "Expression of Concern"),
-                                    div(class = "legend-item", span(class = "dot retracted"), "Retracted")
+                                    div(class = "legend-item", span(class = "dot retracted"), "Retracted"),
+                                    div(class = "legend-item", span(class = "dot pubpeer"), "PubPeer Flagged")
                                 )
                             )
                         ),

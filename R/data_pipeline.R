@@ -160,3 +160,75 @@ fetch_status_dates_for_dataset <- function(dat, session = shiny::getDefaultReact
     dat$eoc_date <- as.Date(eoc_dates)
     dat
 }
+
+fetch_pubpeer_comments <- function(dat, session = shiny::getDefaultReactiveDomain()) {
+    dat$pubpeer_comments <- 0L
+
+    has_doi <- !is.na(dat$doi) & trimws(dat$doi) != ""
+    total_with_doi <- sum(has_doi)
+
+    if (total_with_doi == 0) {
+        return(dat)
+    }
+
+    # Use curl R package for reliable cookie + CSRF handling
+    handle <- curl::new_handle()
+    curl::handle_setopt(handle, cookiefile = "", cookiejar = "")
+
+    csrf_token <- tryCatch({
+        resp <- curl::curl_fetch_memory("https://pubpeer.com/search?q=test", handle = handle)
+        html <- rawToChar(resp$content)
+        m <- regmatches(html, regexpr('csrf-token" content="[^"]+', html))
+        sub('csrf-token" content="', "", m)
+    }, error = function(e) NULL)
+
+    if (is.null(csrf_token) || length(csrf_token) == 0 || csrf_token == "") {
+        if (!is.null(session)) {
+            shiny::showNotification("Could not connect to PubPeer.", type = "warning")
+        }
+        return(dat)
+    }
+
+    fetch_one <- function(doi) {
+        tryCatch({
+            url <- paste0(
+                "https://pubpeer.com/api/search/?q=",
+                utils::URLencode(doi, reserved = TRUE),
+                "&token=", csrf_token
+            )
+            curl::handle_setopt(handle,
+                httpheader = c(
+                    "Accept: application/json",
+                    "X-Requested-With: XMLHttpRequest"
+                )
+            )
+            resp <- curl::curl_fetch_memory(url, handle = handle)
+            json <- jsonlite::fromJSON(rawToChar(resp$content))
+            pubs <- json$publications
+            if (is.null(pubs) || length(pubs) == 0) return(0L)
+            if (is.data.frame(pubs) && nrow(pubs) > 0) {
+                return(as.integer(sum(pubs$comments_total, na.rm = TRUE)))
+            }
+            0L
+        }, error = function(e) 0L)
+    }
+
+    if (!is.null(session)) {
+        shiny::withProgress(message = "Fetching PubPeer comments...", value = 0, {
+            done <- 0
+            for (i in seq_len(nrow(dat))) {
+                if (!has_doi[[i]]) next
+                dat$pubpeer_comments[[i]] <- fetch_one(dat$doi[[i]])
+                done <- done + 1
+                shiny::incProgress(1 / total_with_doi)
+            }
+        })
+    } else {
+        for (i in seq_len(nrow(dat))) {
+            if (!has_doi[[i]]) next
+            dat$pubpeer_comments[[i]] <- fetch_one(dat$doi[[i]])
+        }
+    }
+
+    dat
+}
