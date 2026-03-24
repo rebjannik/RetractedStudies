@@ -98,6 +98,7 @@ app_server <- function(initial_data = NULL) {
 
             normalized$study_id <- make.unique(normalized$study_id, sep = "_")
             enriched <- fetch_status_dates_for_dataset(normalized, session = session)
+            enriched <- fetch_pubpeer_comments(enriched, session = session)
             analysis_data(enriched)
             analysis_ready(TRUE)
 
@@ -158,6 +159,11 @@ app_server <- function(initial_data = NULL) {
                 dat <- dplyr::filter(dat, is.na(eoc_date) | eoc_date > input$timeline)
             }
 
+            if (isTRUE(input$remove_pubpeer)) {
+                threshold <- input$pubpeer_threshold %||% 1
+                dat <- dplyr::filter(dat, pubpeer_comments < threshold)
+            }
+
             dat
         })
 
@@ -199,6 +205,19 @@ app_server <- function(initial_data = NULL) {
                 row_cols[is_retracted] <- "#FF0000"
             }
 
+            # Build per-row label colors
+            label_cols <- rep("black", row_count)
+            if (isTRUE(input$highlight_pubpeer)) {
+                threshold <- input$pubpeer_threshold %||% 1
+                is_pubpeer <- dat$pubpeer_comments >= threshold
+                label_cols[is_pubpeer] <- "#3CB371"
+            }
+
+            # Pad slab with spaces so forest() calculates correct margins,
+            # but the visible text is blank — we draw labels ourselves
+            slab_widths <- nchar(dat$study_id)
+            blank_slab <- sapply(slab_widths, function(n) paste(rep(" ", n), collapse = ""))
+
             forest(
                 res_filtered,
                 header = TRUE,
@@ -206,8 +225,19 @@ app_server <- function(initial_data = NULL) {
                 main = "Meta-Analysis Status Monitor",
                 colout = row_cols,
                 ylim = c(-3, row_count + 3),
-                addfit = FALSE
+                addfit = FALSE,
+                slab = blank_slab
             )
+
+            par(xpd = NA)
+
+            # Draw all study labels with per-row colors
+            usr <- par("usr")
+            for (r in seq_len(row_count)) {
+                y_pos <- row_count + 1 - r
+                text(usr[1], y_pos, dat$study_id[r],
+                     pos = 4, col = label_cols[r])
+            }
 
             addpoly(
                 res_filtered,
@@ -217,7 +247,7 @@ app_server <- function(initial_data = NULL) {
                 border = "black"
             )
 
-            if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc)) {
+            if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc) || isTRUE(input$remove_pubpeer)) {
                 addpoly(
                     res_full,
                     row = -1,
@@ -227,13 +257,6 @@ app_server <- function(initial_data = NULL) {
                     lty = "dotted"
                 )
             }
-
-            legend(
-                "topleft",
-                legend = c("Retracted", "Expression of Concern", "Active"),
-                fill = c("red", "orange", "black"),
-                bty = "n", cex = 0.8
-            )
         })
 
         output$download_plot <- downloadHandler(
@@ -261,6 +284,16 @@ app_server <- function(initial_data = NULL) {
                     row_cols[is_retracted] <- "#FF0000"
                 }
 
+                label_cols <- rep("black", row_count)
+                if (isTRUE(input$highlight_pubpeer)) {
+                    threshold <- input$pubpeer_threshold %||% 1
+                    is_pubpeer <- dat$pubpeer_comments >= threshold
+                    label_cols[is_pubpeer] <- "#3CB371"
+                }
+
+                slab_widths <- nchar(dat$study_id)
+                blank_slab <- sapply(slab_widths, function(n) paste(rep(" ", n), collapse = ""))
+
                 forest(
                     res_filtered,
                     header = TRUE,
@@ -268,8 +301,18 @@ app_server <- function(initial_data = NULL) {
                     main = "Meta-Analysis Status Monitor",
                     colout = row_cols,
                     ylim = c(-3, row_count + 3),
-                    addfit = FALSE
+                    addfit = FALSE,
+                    slab = blank_slab
                 )
+
+                par(xpd = NA)
+
+                usr <- par("usr")
+                for (r in seq_len(row_count)) {
+                    y_pos <- row_count + 1 - r
+                    text(usr[1], y_pos, dat$study_id[r],
+                         pos = 4, col = label_cols[r])
+                }
 
                 addpoly(
                     res_filtered,
@@ -279,7 +322,7 @@ app_server <- function(initial_data = NULL) {
                     border = "black"
                 )
 
-                if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc)) {
+                if (isTRUE(input$remove_retract) || isTRUE(input$remove_eoc) || isTRUE(input$remove_pubpeer)) {
                     addpoly(
                         res_full,
                         row = -1,
@@ -289,13 +332,6 @@ app_server <- function(initial_data = NULL) {
                         lty = "dotted"
                     )
                 }
-
-                legend(
-                    "topleft",
-                    legend = c("Retracted", "Expression of Concern", "Active"),
-                    fill = c("red", "orange", "black"),
-                    bty = "n", cex = 0.8
-                )
 
                 dev.off()
             }
