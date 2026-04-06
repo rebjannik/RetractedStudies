@@ -1,0 +1,3 @@
+we need to make roxygen work so that it generates this file for us.
+
+done by documenting throughout the code, and then running roxygen i think.
