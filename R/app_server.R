@@ -1,5 +1,6 @@
 app_server <- function(initial_data = NULL) {
     server <- function(input, output, session) {
+        `%||%` <- function(x, y) if (!is.null(x)) x else y
         editable_data <- reactiveVal(empty_study_template())
         analysis_data <- reactiveVal(NULL)
         analysis_ready <- reactiveVal(FALSE)
