@@ -45,7 +45,7 @@ app_server <- function(initial_data = NULL) {
             dat <- editable_data()
 
             row <- info$row
-            col <- info$col
+            col <- info$col + 1
             value <- info$value
             col_name <- names(dat)[col]
 
