@@ -10,5 +10,7 @@ required_study_columns()
 A character vector of required column names.
 }
 \description{
-Required columns for study input data
+These columns define the minimum input contract used throughout the package.
+Any study data passed into normalization, validation, enrichment, or the app
+launcher is expected to provide these fields.
 }

@@ -15,3 +15,7 @@ A normalized data frame.
 \description{
 Import study data from CSV
 }
+\details{
+The importer accepts both comma-separated and semicolon-separated files, then
+immediately normalizes the result into the canonical study-row contract.
+}

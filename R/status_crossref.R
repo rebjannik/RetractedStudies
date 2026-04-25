@@ -1,3 +1,16 @@
+#' Extract status dates from Crossref update entries
+#'
+#' @param res A list being populated with status fields, including
+#'   `retract_date` and `eoc_date`.
+#' @param updates A Crossref `update-to` or `updated-by` structure.
+#'
+#' @details
+#' The parser looks for retraction-like keywords in Crossref update types and
+#' treats any type containing "concern" as an expression of concern. Only update
+#' records with complete year-month-day parts are converted into dates.
+#'
+#' @return The input `res` list with any detected status dates added.
+#' @keywords internal
 extract_status_dates_from_updates <- function(res, updates) {
     if (is.null(updates)) {
         return(res)
@@ -24,6 +37,18 @@ extract_status_dates_from_updates <- function(res, updates) {
     res
 }
 
+#' Look up retraction and concern status for one DOI
+#'
+#' @param doi A DOI string.
+#'
+#' @details
+#' This function queries the Crossref works API and extracts status dates from
+#' both `update-to` and `updated-by` metadata. It always returns a structured
+#' result containing `retract_date`, `eoc_date`, `crossref_lookup_status`, and
+#' `crossref_lookup_error`, even when lookup fails or the DOI is missing.
+#'
+#' @return A named list with status dates and lookup metadata for one DOI.
+#' @keywords internal
 get_status_dates <- function(doi) {
     res <- list(
         retract_date = NA,
@@ -64,6 +89,23 @@ get_status_dates <- function(doi) {
     res
 }
 
+#' Enrich a study dataset with Crossref status fields
+#'
+#' @param dat A study data frame containing a `doi` column.
+#' @param session A Shiny reactive domain used for progress reporting. Use
+#'   `NULL` in non-Shiny contexts.
+#' @param status_lookup Function used to look up status for a single DOI. The
+#'   default is `get_status_dates()`.
+#'
+#' @details
+#' Adds `retract_date`, `eoc_date`, `crossref_lookup_status`, and
+#' `crossref_lookup_error` to each row. Rows with missing DOIs are preserved and
+#' marked as `missing_doi`. Lookup failures do not stop the pipeline; they are
+#' recorded in the dataset so the UI can warn that status is unknown for those
+#' studies.
+#'
+#' @return The input data frame with Crossref-derived status columns added.
+#' @keywords internal
 fetch_crossref_status_for_dataset <- function(dat,
                                               session = shiny::getDefaultReactiveDomain(),
                                               status_lookup = get_status_dates) {

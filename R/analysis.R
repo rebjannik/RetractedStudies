@@ -1,3 +1,20 @@
+#' Prepare an enriched analysis dataset
+#'
+#' @param dat A study data frame expected to contain the canonical input columns
+#'   `study_id`, `yi`, `vi`, and `doi`.
+#' @param session A Shiny reactive domain used for progress reporting. Use
+#'   `NULL` in non-Shiny contexts.
+#'
+#' @details
+#' This is the main handoff point between editable input data and the analysis
+#' pipeline. It normalizes the input rows, validates the required study-row
+#' contract, makes `study_id` values unique, enriches rows with Crossref status
+#' fields (`retract_date`, `eoc_date`, `crossref_lookup_status`,
+#' `crossref_lookup_error`), and then adds `pubpeer_comments`.
+#'
+#' @return A normalized and enriched study data frame ready for filtering and
+#'   model fitting.
+#' @keywords internal
 prepare_analysis_dataset <- function(dat, session = shiny::getDefaultReactiveDomain()) {
     normalized <- normalize_study_data(dat)
     check <- validate_study_data(normalized)
@@ -11,6 +28,28 @@ prepare_analysis_dataset <- function(dat, session = shiny::getDefaultReactiveDom
     fetch_pubpeer_comments_for_dataset(enriched, session = session)
 }
 
+#' Filter studies for the active analysis view
+#'
+#' @param dat An enriched study data frame.
+#' @param selected_studies Character vector of `study_id` values to keep.
+#' @param timeline A date used to decide whether time-dependent status events are
+#'   considered active.
+#' @param remove_retract Logical; if `TRUE`, remove studies retracted on or
+#'   before `timeline`.
+#' @param remove_eoc Logical; if `TRUE`, remove studies with an expression of
+#'   concern on or before `timeline`.
+#' @param remove_pubpeer Logical; if `TRUE`, remove studies whose
+#'   `pubpeer_comments` meet or exceed `pubpeer_threshold`.
+#' @param pubpeer_threshold Integer comment threshold used for PubPeer filtering.
+#'
+#' @details
+#' Filtering is applied in a fixed order: selected studies, then retraction,
+#' then expression-of-concern status, then PubPeer thresholding. When no studies
+#' are selected, the function returns a zero-row data frame with the same
+#' columns, which keeps downstream plotting and model code stable.
+#'
+#' @return A filtered study data frame.
+#' @keywords internal
 filter_studies <- function(dat,
                            selected_studies,
                            timeline,
@@ -45,6 +84,17 @@ filter_studies <- function(dat,
     dat
 }
 
+#' Fit the meta-analysis model for the current study set
+#'
+#' @param dat A filtered or unfiltered study data frame containing `yi`, `vi`,
+#'   and `study_id`.
+#'
+#' @details
+#' Returns `NULL` when there are no rows to model so the Shiny layer and plot
+#' renderer can handle empty selections without treating them as errors.
+#'
+#' @return A `metafor::rma` model object, or `NULL` when no model can be fit.
+#' @keywords internal
 fit_meta_model <- function(dat) {
     if (is.null(dat) || nrow(dat) < 1) {
         return(NULL)
@@ -58,6 +108,18 @@ fit_meta_model <- function(dat) {
     )
 }
 
+#' Summarize a fitted meta-analysis model for display
+#'
+#' @param res A fitted meta-analysis model returned by `fit_meta_model()`, or
+#'   `NULL`.
+#'
+#' @details
+#' Produces the small summary table shown in the Shiny app. A `NULL` model is
+#' converted into a single-row "No studies selected" message instead of raising
+#' an error.
+#'
+#' @return A data frame formatted for display in `renderTable()`.
+#' @keywords internal
 summarize_meta_model <- function(res) {
     if (is.null(res)) {
         return(data.frame(Message = "No studies selected"))
@@ -73,6 +135,19 @@ summarize_meta_model <- function(res) {
     )
 }
 
+#' Compute the timeline slider range for enriched study data
+#'
+#' @param data An enriched study data frame containing `retract_date` and
+#'   `eoc_date`.
+#'
+#' @details
+#' The slider range is built from known retraction and expression-of-concern
+#' dates. When status dates exist, the minimum is padded back by one month to
+#' give the user some pre-event context. When no status dates exist, the range
+#' falls back to the last 365 days ending at `Sys.Date()`.
+#'
+#' @return A list with `min` and `max` `Date` values for the timeline slider.
+#' @keywords internal
 timeline_range <- function(data) {
     all_dates <- c(data$retract_date, data$eoc_date)
     all_dates <- all_dates[!is.na(all_dates)]

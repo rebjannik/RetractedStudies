@@ -1,11 +1,19 @@
 #' Required columns for study input data
 #'
+#' These columns define the minimum input contract used throughout the package.
+#' Any study data passed into normalization, validation, enrichment, or the app
+#' launcher is expected to provide these fields.
+#'
 #' @return A character vector of required column names.
 required_study_columns <- function() {
     c("study_id", "yi", "vi", "doi")
 }
 
 #' Empty study template
+#'
+#' Creates a zero-row-compatible template for the canonical study input schema.
+#' The same column structure is used to seed editable Shiny state and to return
+#' empty filtered results without losing expected columns.
 #'
 #' @return An empty data frame with the canonical study columns.
 empty_study_template <- function() {
@@ -21,6 +29,13 @@ empty_study_template <- function() {
 #' Normalize study data into the canonical row contract
 #'
 #' @param dat A data frame containing study rows.
+#'
+#' @details
+#' Input column names are lowercased and trimmed before validation. Required
+#' columns are `study_id`, `yi`, `vi`, and `doi`. Optional enrichment columns
+#' `retract_date` and `eoc_date` are retained when present and created as
+#' missing `Date` columns otherwise. Rows that are completely empty across the
+#' editable input columns are dropped.
 #'
 #' @return A normalized data frame.
 normalize_study_data <- function(dat) {
@@ -66,6 +81,12 @@ normalize_study_data <- function(dat) {
 #' Validate normalized study data
 #'
 #' @param dat A normalized study data frame.
+#'
+#' @details
+#' Validation checks that the canonical required columns are present, that at
+#' least one study row exists, and that `study_id`, `yi`, and `vi` contain
+#' usable values. The function returns a structured result instead of throwing
+#' so the Shiny layer can show user-facing validation messages.
 #'
 #' @return A list with `valid` and `message`.
 validate_study_data <- function(dat) {
@@ -126,6 +147,10 @@ detect_csv_separator <- function(first_line) {
 #' Import study data from CSV
 #'
 #' @param path Path to the CSV file.
+#'
+#' @details
+#' The importer accepts both comma-separated and semicolon-separated files, then
+#' immediately normalizes the result into the canonical study-row contract.
 #'
 #' @return A normalized data frame.
 import_study_csv <- function(path) {

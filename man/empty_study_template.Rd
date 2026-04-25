@@ -10,5 +10,7 @@ empty_study_template()
 An empty data frame with the canonical study columns.
 }
 \description{
-Empty study template
+Creates a zero-row-compatible template for the canonical study input schema.
+The same column structure is used to seed editable Shiny state and to return
+empty filtered results without losing expected columns.
 }

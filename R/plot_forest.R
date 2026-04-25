@@ -35,6 +35,33 @@ forest_plot_height <- function(row_count) {
     max(600, row_count * 40 + 200)
 }
 
+#' Draw the status-aware forest plot
+#'
+#' @param dat A filtered study data frame to display.
+#' @param res_filtered A fitted model for the filtered dataset.
+#' @param res_full A fitted model for the unfiltered dataset, used when the
+#'   original model should be overlaid.
+#' @param timeline A date used to determine active retraction and expression of
+#'   concern status.
+#' @param highlight_retract Logical; if `TRUE`, color rows retracted on or
+#'   before `timeline`.
+#' @param highlight_eoc Logical; if `TRUE`, color rows with an expression of
+#'   concern on or before `timeline`.
+#' @param highlight_pubpeer Logical; if `TRUE`, color labels for studies whose
+#'   PubPeer counts meet the threshold.
+#' @param pubpeer_threshold Integer comment threshold used for PubPeer
+#'   highlighting.
+#' @param show_original_model Logical; if `TRUE`, overlay the full model as a
+#'   dotted reference polygon.
+#'
+#' @details
+#' This shared renderer is used for both the on-screen Shiny plot and the
+#' downloadable image. When `dat` has no rows, it draws a "No studies selected"
+#' placeholder instead of failing. Highlight colors are derived from enriched
+#' status columns such as `retract_date`, `eoc_date`, and `pubpeer_comments`.
+#'
+#' @return Invisible `NULL`, called for its plotting side effects.
+#' @keywords internal
 plot_forest_status <- function(dat,
                                res_filtered,
                                res_full,

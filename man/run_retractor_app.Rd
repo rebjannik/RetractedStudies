@@ -9,6 +9,14 @@ run_retractor_app(data = NULL)
 \arguments{
 \item{data}{A dataframe containing columns \code{study_id}, \code{yi}, \code{vi}, and optionally \code{doi}.}
 }
+\value{
+A \code{shiny.appobj} created by \code{\link[shiny:shinyApp]{shiny::shinyApp()}}.
+}
 \description{
 Launches a Shiny application to visualize and retract studies from a forest plot.
+}
+\details{
+When \code{data} is supplied, it is normalized before being passed into the Shiny
+server. Invalid initial data is ignored with a warning so the app can still
+launch in an empty editable state.
 }

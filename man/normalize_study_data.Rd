@@ -15,3 +15,10 @@ A normalized data frame.
 \description{
 Normalize study data into the canonical row contract
 }
+\details{
+Input column names are lowercased and trimmed before validation. Required
+columns are \code{study_id}, \code{yi}, \code{vi}, and \code{doi}. Optional enrichment columns
+\code{retract_date} and \code{eoc_date} are retained when present and created as
+missing \code{Date} columns otherwise. Rows that are completely empty across the
+editable input columns are dropped.
+}

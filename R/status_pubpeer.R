@@ -22,6 +22,19 @@ extract_pubpeer_comment_count <- function(publications) {
     0L
 }
 
+#' Count PubPeer comments for one DOI
+#'
+#' @param doi A DOI string.
+#' @param handle Optional curl handle reused across lookups.
+#' @param csrf_token Optional PubPeer CSRF token reused across lookups.
+#'
+#' @details
+#' Returns `0L` for missing DOIs, missing PubPeer tokens, and request or parsing
+#' failures. This keeps PubPeer enrichment additive and non-fatal within the
+#' wider analysis pipeline.
+#'
+#' @return An integer comment count for the DOI.
+#' @keywords internal
 get_pubpeer_comment_count <- function(doi, handle = NULL, csrf_token = NULL) {
     if (is.na(doi) || trimws(doi) == "") {
         return(0L)
@@ -63,6 +76,19 @@ get_pubpeer_comment_count <- function(doi, handle = NULL, csrf_token = NULL) {
     )
 }
 
+#' Enrich a study dataset with PubPeer comment counts
+#'
+#' @param dat A study data frame containing a `doi` column.
+#' @param session A Shiny reactive domain used for progress reporting. Use
+#'   `NULL` in non-Shiny contexts.
+#'
+#' @details
+#' Adds a `pubpeer_comments` column to the dataset. PubPeer connection problems
+#' do not stop the analysis; the function leaves counts at zero and, when a
+#' Shiny session is available, shows a warning notification.
+#'
+#' @return The input data frame with a `pubpeer_comments` column.
+#' @keywords internal
 fetch_pubpeer_comments_for_dataset <- function(dat, session = shiny::getDefaultReactiveDomain()) {
     dat$pubpeer_comments <- 0L
 

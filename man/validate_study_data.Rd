@@ -15,3 +15,9 @@ A list with \code{valid} and \code{message}.
 \description{
 Validate normalized study data
 }
+\details{
+Validation checks that the canonical required columns are present, that at
+least one study row exists, and that \code{study_id}, \code{yi}, and \code{vi} contain
+usable values. The function returns a structured result instead of throwing
+so the Shiny layer can show user-facing validation messages.
+}

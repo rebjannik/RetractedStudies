@@ -3,6 +3,13 @@
 #' Launches a Shiny application to visualize and retract studies from a forest plot.
 #'
 #' @param data A dataframe containing columns `study_id`, `yi`, `vi`, and optionally `doi`.
+#'
+#' @details
+#' When `data` is supplied, it is normalized before being passed into the Shiny
+#' server. Invalid initial data is ignored with a warning so the app can still
+#' launch in an empty editable state.
+#'
+#' @return A `shiny.appobj` created by [shiny::shinyApp()].
 #' @import shiny
 #' @export
 run_retractor_app <- function(data = NULL) {
