@@ -1,0 +1,45 @@
+flowchart TD
+  csv["CSV upload"] --> import_csv["import_study_csv(path)"]
+  initial["Optional initial data.frame"] --> run["run_retractor_app(data)"]
+  run --> normalize_initial["normalize_study_data(data)"]
+  normalize_initial --> server_seed["app_server(initial_data)"]
+  import_csv --> normalize_csv["normalize_study_data(dat)"]
+  normalize_csv --> editable["editable_data reactiveVal<br/>study_id, yi, vi, doi"]
+  server_seed --> editable
+  manual["Table edits / add row / remove row"] --> editable
+  editable --> enter["Enter Analysis event"]
+  enter --> prepare["prepare_analysis_dataset(dat)"]
+  prepare --> normalize_final["normalize_study_data(dat)"]
+  normalize_final --> validate["validate_study_data(dat)"]
+  validate --> unique_ids["make.unique(study_id)"]
+  unique_ids --> crossref_dataset["fetch_crossref_status_for_dataset(dat)"]
+  crossref_dataset --> crossref_one["get_status_dates(doi)"]
+  crossref_one --> crossref_api["Crossref works API"]
+  crossref_api --> parse_updates["extract_status_dates_from_updates(...)"]
+  parse_updates --> status_dates["adds retract_date, eoc_date,<br/>crossref_lookup_status, crossref_lookup_error"]
+  crossref_one --> crossref_failed["failed DOI lookup<br/>records unknown status"]
+  crossref_failed --> status_dates
+  status_dates --> pubpeer["fetch_pubpeer_comments_for_dataset(dat)"]
+  pubpeer --> pubpeer_one["get_pubpeer_comment_count(doi)"]
+  pubpeer --> pubpeer_api["PubPeer search API"]
+  pubpeer_api --> pubpeer_parse["extract_pubpeer_comment_count(...)"]
+  pubpeer_parse --> comments["adds pubpeer_comments"]
+  comments --> analysis["analysis_data reactiveVal"]
+  analysis --> lookup_warning["render_crossref_warning(analysis_data())"]
+  lookup_warning --> warning_panel["warning panel<br/>affected study + DOI rows"]
+  analysis --> lookup_legend["crossref_lookup_legend"]
+  lookup_legend --> warning_legend["DOI Lookup Failed legend item"]
+  analysis --> timeline["timeline_range(analysis_data())"]
+  timeline --> slider["timeline slider"]
+  analysis --> filtered["filtered_data reactive<br/>filter_studies(...)"]
+  slider --> filtered
+  controls["Study selector, highlight flags, exclusion flags, PubPeer threshold"] --> filtered
+  filtered --> model_filtered["fit_meta_model(filtered_data())"]
+  analysis --> model_full["fit_meta_model(analysis_data())"]
+  model_filtered --> forest["plot_forest_status(...)"]
+  model_full --> forest
+  filtered --> forest
+  model_filtered --> stats["summarize_meta_model(...)"]
+  model_filtered --> download["download_plot handler<br/>uses plot_forest_status(...)"]
+  model_full --> download
+  filtered --> download

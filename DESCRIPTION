@@ -5,9 +5,11 @@ Date: 2026-04-06
 Author: Raunak Redkar [aut, cre],
         Will Add [aut]
 Description:
-An R Shiny package for analysing dynamic forest plots in meta-analysis studies using retraction and expression of concern information.
+    An R Shiny package for analysing dynamic forest plots in meta-analysis
+    studies using retraction and expression of concern information.
 License: MIT + file LICENSE
 Maintainer: Raunak Redkar <redkar@kth.se>
+Encoding: UTF-8
 Depends:
     R (>= 4.1.0) 
 Imports:
@@ -18,5 +20,8 @@ Imports:
     metafor,
     jsonlite,
     shiny
-
-
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3

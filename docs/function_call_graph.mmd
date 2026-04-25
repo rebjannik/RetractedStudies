@@ -1,0 +1,82 @@
+flowchart TD
+  subgraph "R/analysis.R"
+    fn_1["prepare_analysis_dataset"]
+    fn_2["filter_studies"]
+    fn_3["fit_meta_model"]
+    fn_4["summarize_meta_model"]
+    fn_5["timeline_range"]
+  end
+  subgraph "R/app_server.R"
+    fn_6["crossref_failed_rows"]
+    fn_7["render_crossref_warning"]
+    fn_8["app_server"]
+  end
+  subgraph "R/app_ui.R"
+    fn_9["app_ui"]
+  end
+  subgraph "R/plot_forest.R"
+    fn_10["forest_row_colors"]
+    fn_11["forest_label_colors"]
+    fn_12["blank_study_slab"]
+    fn_13["forest_plot_height"]
+    fn_14["plot_forest_status"]
+  end
+  subgraph "R/run_retractor_app.R"
+    fn_15["run_retractor_app"]
+  end
+  subgraph "R/status_crossref.R"
+    fn_16["extract_status_dates_from_updates"]
+    fn_17["get_status_dates"]
+    fn_18["fetch_crossref_status_for_dataset"]
+  end
+  subgraph "R/status_pubpeer.R"
+    fn_19["get_pubpeer_csrf_token"]
+    fn_20["extract_pubpeer_comment_count"]
+    fn_21["get_pubpeer_comment_count"]
+    fn_22["fetch_pubpeer_comments_for_dataset"]
+  end
+  subgraph "R/study_data.R"
+    fn_23["required_study_columns"]
+    fn_24["empty_study_template"]
+    fn_25["normalize_study_data"]
+    fn_26["validate_study_data"]
+    fn_27["detect_csv_separator"]
+    fn_28["import_study_csv"]
+  end
+
+  fn_1 --> fn_25
+  fn_1 --> fn_26
+  fn_1 --> fn_18
+  fn_1 --> fn_22
+  fn_2 --> fn_24
+  fn_7 --> fn_6
+  fn_8 --> fn_24
+  fn_8 --> fn_25
+  fn_8 --> fn_23
+  fn_8 --> fn_28
+  fn_8 --> fn_1
+  fn_8 --> fn_5
+  fn_8 --> fn_7
+  fn_8 --> fn_6
+  fn_8 --> fn_2
+  fn_8 --> fn_3
+  fn_8 --> fn_14
+  fn_8 --> fn_13
+  fn_8 --> fn_4
+  fn_14 --> fn_10
+  fn_14 --> fn_11
+  fn_14 --> fn_12
+  fn_15 --> fn_25
+  fn_15 --> fn_23
+  fn_15 --> fn_9
+  fn_15 --> fn_8
+  fn_17 --> fn_16
+  fn_21 --> fn_19
+  fn_21 --> fn_20
+  fn_22 --> fn_19
+  fn_22 --> fn_21
+  fn_25 --> fn_24
+  fn_25 --> fn_23
+  fn_26 --> fn_23
+  fn_28 --> fn_27
+  fn_28 --> fn_25

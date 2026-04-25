@@ -187,6 +187,56 @@ app_ui <- function() {
                 .dot.eoc { background: var(--accent-2); }
                 .dot.retracted { background: var(--danger); }
                 .dot.pubpeer { background: #446058; }
+                .dot.lookup-failed {
+                    background: #f59e0b;
+                    border: 2px solid #92400e;
+                }
+
+                .doi-warning {
+                    border: 1px solid #f7c766;
+                    border-radius: 12px;
+                    background: #fffbeb;
+                    color: #573a06;
+                    padding: 10px 12px;
+                    margin-bottom: 10px;
+                }
+
+                .doi-warning-heading {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    font-weight: 700;
+                    color: #7c4a03;
+                    margin-bottom: 4px;
+                }
+
+                .doi-warning p {
+                    margin: 0 0 8px;
+                    color: #6b4b12;
+                }
+
+                .doi-warning-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    font-size: 12px;
+                    background: #ffffff;
+                    border: 1px solid #f2d58a;
+                }
+
+                .doi-warning-table th,
+                .doi-warning-table td {
+                    padding: 6px 8px;
+                    border-bottom: 1px solid #f2d58a;
+                    text-align: left;
+                }
+
+                .doi-warning-table th {
+                    color: #74420a;
+                    background: #fff4cf;
+                    text-transform: uppercase;
+                    letter-spacing: 0.04em;
+                    font-size: 11px;
+                }
 
                 .plot-wrap {
                     border: 1px dashed #c9dce6;
@@ -281,6 +331,7 @@ app_ui <- function() {
                     ),
                     div(
                         class = "analysis-stage",
+                        uiOutput("crossref_warning"),
                         div(
                             class = "summary-strip",
                             div(
@@ -296,7 +347,8 @@ app_ui <- function() {
                                     div(class = "legend-item", span(class = "dot active"), "Active"),
                                     div(class = "legend-item", span(class = "dot eoc"), "Expression of Concern"),
                                     div(class = "legend-item", span(class = "dot retracted"), "Retracted"),
-                                    div(class = "legend-item", span(class = "dot pubpeer"), "PubPeer Flagged")
+                                    div(class = "legend-item", span(class = "dot pubpeer"), "PubPeer Flagged"),
+                                    uiOutput("crossref_lookup_legend", inline = TRUE)
                                 )
                             )
                         ),

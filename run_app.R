@@ -1,41 +1,11 @@
-source("R/crossref_api.R")
-source("R/meta_analysis.R")
-source("R/timeline.R")
-source("R/data_pipeline.R")
+source("R/study_data.R")
+source("R/status_crossref.R")
+source("R/status_pubpeer.R")
+source("R/analysis.R")
+source("R/plot_forest.R")
 source("R/app_ui.R")
 source("R/app_server.R")
-
-#' Run the retractor App
-#'
-#' Launches a Shiny application to visualize and retract studies from a forest plot.
-#'
-#' @param data A dataframe containing columns 'study_id', 'yi', 'vi', and optionally 'doi'.
-#' @import shiny
-#' @import metafor
-#' @import dplyr
-#' @import httr2
-#' @import DT
-#' @export
-run_retractor_app <- function(data = NULL) {
-    library(shiny)
-    library(metafor)
-    library(dplyr)
-    library(httr2)
-    library(DT)
-
-    initial_data <- NULL
-    if (!is.null(data)) {
-        initial_data <- tryCatch(
-            normalize_study_data(data)[, required_study_columns(), drop = FALSE],
-            error = function(e) {
-                warning(sprintf("Ignoring initial data: %s", e$message))
-                NULL
-            }
-        )
-    }
-
-    shinyApp(ui = app_ui(), server = app_server(initial_data))
-}
+source("R/run_retractor_app.R")
 
 # Run the app when this script is executed
 if (!interactive()) {

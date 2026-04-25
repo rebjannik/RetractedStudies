@@ -20,14 +20,14 @@ sudo apt install r-base build-essential libcurl4-openssl-dev libxml2-dev libfont
 Open R and run:
 
 ```r
-install.packages(c('shiny','metafor','dplyr', 'httr2'), repos = 'https://cloud.r-project.org/')
+install.packages(c('shiny','metafor','dplyr', 'httr2', 'curl', 'jsonlite'), repos = 'https://cloud.r-project.org/')
 install.packages(c('DT'), repos = 'https://cloud.r-project.org/')
 ```
 
 Optionally, for package development utilities:
 
 ```r
-install.packages(c('devtools','usethis'), repos = 'https://cloud.r-project.org/')
+install.packages(c('devtools','usethis','roxygen2','testthat'), repos = 'https://cloud.r-project.org/')
 ```
 
 **Run the app**
@@ -42,7 +42,7 @@ Or from an interactive R session:
 
 ```r
 source('run_app.R')
-run_redactor_app()
+run_retractor_app()
 ```
 **note**
 Not tested yet - only on bash
@@ -59,4 +59,5 @@ When started the app will print a local URL such as `http://127.0.0.1:6170` — 
 Files of interest:
 
 - [run_app.R](run_app.R) — app launcher and Shiny app source.
+- [docs/architecture.md](docs/architecture.md) — generated pipeline and function-call overview for developer handoff.
 - [Data/data.R](Data/data.R) — example dataset included with documentation.
