@@ -1,10 +1,21 @@
+parse_pubpeer_csrf_token <- function(html) {
+    if (length(html) == 0 || is.na(html)) {
+        return(NULL)
+    }
+
+    match <- regmatches(html, regexpr('csrf-token" content="[^"]+', html))
+    if (length(match) == 0) {
+        return(NULL)
+    }
+
+    sub('csrf-token" content="', "", match)
+}
+
 get_pubpeer_csrf_token <- function(handle) {
     tryCatch(
         {
             resp <- curl::curl_fetch_memory("https://pubpeer.com/search?q=test", handle = handle)
-            html <- rawToChar(resp$content)
-            match <- regmatches(html, regexpr('csrf-token" content="[^"]+', html))
-            sub('csrf-token" content="', "", match)
+            parse_pubpeer_csrf_token(rawToChar(resp$content))
         },
         error = function(e) NULL
     )

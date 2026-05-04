@@ -306,6 +306,11 @@ app_ui <- function() {
                         div(
                             class = "rail-section",
                             h4("Highlight"),
+                            div(
+                                actionLink("highlight_all", "All"),
+                                " / ",
+                                actionLink("highlight_none", "None")
+                            ),
                             checkboxInput("highlight_retract", "Highlight Retracted", value = TRUE),
                             checkboxInput("highlight_eoc", "Highlight EoC", value = TRUE),
                             checkboxInput("highlight_pubpeer", "Highlight PubPeer Flagged", value = TRUE)
@@ -313,9 +318,15 @@ app_ui <- function() {
                         div(
                             class = "rail-section",
                             h4("Exclude Rules"),
+                            div(
+                                actionLink("exclude_all", "All"),
+                                " / ",
+                                actionLink("exclude_none", "None")
+                            ),
                             checkboxInput("remove_retract", "Remove Retracted", value = FALSE),
                             checkboxInput("remove_eoc", "Remove EoC", value = FALSE),
-                            checkboxInput("remove_pubpeer", "Remove PubPeer Flagged", value = FALSE)
+                            checkboxInput("remove_pubpeer", "Remove PubPeer Flagged", value = FALSE),
+                            checkboxInput("remove_lookup_failed", "Remove DOI Lookup Failed", value = FALSE)
                         ),
                         div(
                             class = "rail-section",

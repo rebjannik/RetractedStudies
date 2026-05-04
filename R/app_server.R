@@ -160,12 +160,50 @@ app_server <- function(initial_data = NULL) {
         output$study_selector <- renderUI({
             req(analysis_ready())
             dat <- analysis_data()
-            checkboxGroupInput(
-                "selected_studies",
-                "Include Studies manually:",
-                choices = dat$study_id,
-                selected = dat$study_id
+            tagList(
+                actionLink("select_all_studies", "Select All"),
+                checkboxGroupInput(
+                    "selected_studies",
+                    "Include Studies manually:",
+                    choices = dat$study_id,
+                    selected = dat$study_id
+                )
             )
+        })
+
+        observeEvent(input$select_all_studies, {
+            req(analysis_ready())
+            updateCheckboxGroupInput(
+                session,
+                "selected_studies",
+                selected = analysis_data()$study_id
+            )
+        })
+
+        observeEvent(input$highlight_all, {
+            updateCheckboxInput(session, "highlight_retract", value = TRUE)
+            updateCheckboxInput(session, "highlight_eoc", value = TRUE)
+            updateCheckboxInput(session, "highlight_pubpeer", value = TRUE)
+        })
+
+        observeEvent(input$highlight_none, {
+            updateCheckboxInput(session, "highlight_retract", value = FALSE)
+            updateCheckboxInput(session, "highlight_eoc", value = FALSE)
+            updateCheckboxInput(session, "highlight_pubpeer", value = FALSE)
+        })
+
+        observeEvent(input$exclude_all, {
+            updateCheckboxInput(session, "remove_retract", value = TRUE)
+            updateCheckboxInput(session, "remove_eoc", value = TRUE)
+            updateCheckboxInput(session, "remove_pubpeer", value = TRUE)
+            updateCheckboxInput(session, "remove_lookup_failed", value = TRUE)
+        })
+
+        observeEvent(input$exclude_none, {
+            updateCheckboxInput(session, "remove_retract", value = FALSE)
+            updateCheckboxInput(session, "remove_eoc", value = FALSE)
+            updateCheckboxInput(session, "remove_pubpeer", value = FALSE)
+            updateCheckboxInput(session, "remove_lookup_failed", value = FALSE)
         })
 
         output$timeline_ui <- renderUI({
@@ -204,6 +242,7 @@ app_server <- function(initial_data = NULL) {
                 remove_retract = isTRUE(input$remove_retract),
                 remove_eoc = isTRUE(input$remove_eoc),
                 remove_pubpeer = isTRUE(input$remove_pubpeer),
+                remove_lookup_failed = isTRUE(input$remove_lookup_failed),
                 pubpeer_threshold = input$pubpeer_threshold
             )
         })

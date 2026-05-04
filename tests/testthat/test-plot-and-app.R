@@ -48,6 +48,64 @@ test_that("run_retractor_app returns a shiny app object", {
     expect_s3_class(app, "shiny.appobj")
 })
 
+test_that("forest_row_colors applies eoc and retract highlights with retract winning", {
+    dat <- data.frame(
+        retract_date = as.Date(c(NA, NA, "2024-04-01", "2024-07-01", "2024-04-15")),
+        eoc_date = as.Date(c(NA, "2024-03-01", NA, NA, "2024-03-15")),
+        stringsAsFactors = FALSE
+    )
+
+    timeline <- as.Date("2024-06-01")
+
+    cols <- RetractedStudies:::forest_row_colors(dat, timeline,
+        highlight_retract = TRUE, highlight_eoc = TRUE
+    )
+    expect_equal(cols, c("black", "#FFA500", "#FF0000", "black", "#FF0000"))
+
+    cols_off <- RetractedStudies:::forest_row_colors(dat, timeline,
+        highlight_retract = FALSE, highlight_eoc = FALSE
+    )
+    expect_equal(cols_off, rep("black", nrow(dat)))
+})
+
+test_that("forest_label_colors highlights only studies meeting the PubPeer threshold", {
+    dat <- data.frame(pubpeer_comments = c(0L, 1L, 5L))
+
+    above_one <- RetractedStudies:::forest_label_colors(dat,
+        highlight_pubpeer = TRUE, pubpeer_threshold = 1L
+    )
+    expect_equal(above_one, c("black", "#3CB371", "#3CB371"))
+
+    above_three <- RetractedStudies:::forest_label_colors(dat,
+        highlight_pubpeer = TRUE, pubpeer_threshold = 3L
+    )
+    expect_equal(above_three, c("black", "black", "#3CB371"))
+
+    off <- RetractedStudies:::forest_label_colors(dat,
+        highlight_pubpeer = FALSE, pubpeer_threshold = 1L
+    )
+    expect_equal(off, rep("black", nrow(dat)))
+
+    null_threshold <- RetractedStudies:::forest_label_colors(dat,
+        highlight_pubpeer = TRUE, pubpeer_threshold = NULL
+    )
+    expect_equal(null_threshold, c("black", "#3CB371", "#3CB371"))
+})
+
+test_that("forest_plot_height enforces a 600 floor and scales above it", {
+    expect_equal(RetractedStudies:::forest_plot_height(0), 600)
+    expect_equal(RetractedStudies:::forest_plot_height(5), 600)
+    expect_equal(RetractedStudies:::forest_plot_height(20), 1000)
+})
+
+test_that("blank_study_slab preserves the character width of each study id", {
+    ids <- c("A", "Study 12", "")
+    blanks <- RetractedStudies:::blank_study_slab(ids)
+
+    expect_equal(nchar(blanks), nchar(ids))
+    expect_true(all(grepl("^ *$", blanks)))
+})
+
 test_that("render_crossref_warning appears only for failed DOI lookups", {
     dat <- data.frame(
         study_id = c("Study A", "Study B"),

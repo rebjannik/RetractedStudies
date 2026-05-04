@@ -40,13 +40,16 @@ prepare_analysis_dataset <- function(dat, session = shiny::getDefaultReactiveDom
 #'   concern on or before `timeline`.
 #' @param remove_pubpeer Logical; if `TRUE`, remove studies whose
 #'   `pubpeer_comments` meet or exceed `pubpeer_threshold`.
+#' @param remove_lookup_failed Logical; if `TRUE`, remove studies whose
+#'   `crossref_lookup_status` is `"failed"`.
 #' @param pubpeer_threshold Integer comment threshold used for PubPeer filtering.
 #'
 #' @details
 #' Filtering is applied in a fixed order: selected studies, then retraction,
-#' then expression-of-concern status, then PubPeer thresholding. When no studies
-#' are selected, the function returns a zero-row data frame with the same
-#' columns, which keeps downstream plotting and model code stable.
+#' then expression-of-concern status, then PubPeer thresholding, then Crossref
+#' lookup status. When no studies are selected, the function returns a zero-row
+#' data frame with the same columns, which keeps downstream plotting and model
+#' code stable.
 #'
 #' @return A filtered study data frame.
 #' @keywords internal
@@ -56,6 +59,7 @@ filter_studies <- function(dat,
                            remove_retract = FALSE,
                            remove_eoc = FALSE,
                            remove_pubpeer = FALSE,
+                           remove_lookup_failed = FALSE,
                            pubpeer_threshold = 1L) {
     if (is.null(dat)) {
         return(empty_study_template()[0, ])
@@ -79,6 +83,10 @@ filter_studies <- function(dat,
 
     if (isTRUE(remove_pubpeer)) {
         dat <- dplyr::filter(dat, pubpeer_comments < threshold)
+    }
+
+    if (isTRUE(remove_lookup_failed) && "crossref_lookup_status" %in% names(dat)) {
+        dat <- dplyr::filter(dat, is.na(crossref_lookup_status) | crossref_lookup_status != "failed")
     }
 
     dat

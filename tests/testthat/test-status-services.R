@@ -68,3 +68,15 @@ test_that("extract_pubpeer_comment_count handles empty, malformed, and normal pa
     expect_equal(RetractedStudies:::extract_pubpeer_comment_count(list()), 0L)
     expect_equal(RetractedStudies:::extract_pubpeer_comment_count(normal), 5L)
 })
+
+test_that("parse_pubpeer_csrf_token returns NULL when no token meta tag is present", {
+    html <- "<html><head><title>PubPeer</title></head><body>no token here</body></html>"
+
+    expect_null(RetractedStudies:::parse_pubpeer_csrf_token(html))
+})
+
+test_that("parse_pubpeer_csrf_token extracts the token value", {
+    html <- '<html><head><meta name="csrf-token" content="abc123XYZ"></head></html>'
+
+    expect_equal(RetractedStudies:::parse_pubpeer_csrf_token(html), "abc123XYZ")
+})
