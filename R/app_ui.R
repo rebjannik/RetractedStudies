@@ -263,6 +263,20 @@ app_ui <- function() {
                         grid-template-columns: 1fr;
                     }
                 }
+            ")),
+            tags$script(HTML("
+                Shiny.addCustomMessageHandler('copy-to-clipboard', function(text){
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text);
+                    } else {
+                        var ta = document.createElement('textarea');
+                        ta.value = text;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                    }
+                });
             "))
         ),
         div(
@@ -365,7 +379,13 @@ app_ui <- function() {
                         ),
                         div(
                             class = "plot-wrap",
-                            downloadButton("download_plot", "Download Plot"),
+                            div(
+                                class = "import-actions",
+                                downloadButton("download_plot", "Download Plot"),
+                                downloadButton("download_data", "Download Data (CSV)"),
+                                actionButton("copy_flagged_dois", "Copy Flagged DOIs"),
+                                actionButton("refresh_status", "Refresh Status")
+                            ),
                             plotOutput("forest_plot", height = "690px")
                         )
                     )

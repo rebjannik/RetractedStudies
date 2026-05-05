@@ -4,6 +4,9 @@
 #'   `study_id`, `yi`, `vi`, and `doi`.
 #' @param session A Shiny reactive domain used for progress reporting. Use
 #'   `NULL` in non-Shiny contexts.
+#' @param cache A named list keyed by DOI containing previously-fetched status
+#'   fields. Hits are reused instead of re-querying Crossref/PubPeer.
+#' @param force_refresh If `TRUE`, ignore the cache and re-fetch every row.
 #'
 #' @details
 #' This is the main handoff point between editable input data and the analysis
@@ -12,10 +15,13 @@
 #' fields (`retract_date`, `eoc_date`, `crossref_lookup_status`,
 #' `crossref_lookup_error`), and then adds `pubpeer_comments`.
 #'
-#' @return A normalized and enriched study data frame ready for filtering and
-#'   model fitting.
+#' @return A list with `data` (the enriched data frame) and `cache` (the
+#'   updated DOI-keyed cache).
 #' @keywords internal
-prepare_analysis_dataset <- function(dat, session = shiny::getDefaultReactiveDomain()) {
+prepare_analysis_dataset <- function(dat,
+                                     session = shiny::getDefaultReactiveDomain(),
+                                     cache = list(),
+                                     force_refresh = FALSE) {
     normalized <- normalize_study_data(dat)
     check <- validate_study_data(normalized)
 
@@ -24,8 +30,63 @@ prepare_analysis_dataset <- function(dat, session = shiny::getDefaultReactiveDom
     }
 
     normalized$study_id <- make.unique(normalized$study_id, sep = "_")
-    enriched <- fetch_crossref_status_for_dataset(normalized, session = session)
-    fetch_pubpeer_comments_for_dataset(enriched, session = session)
+
+    normalized$retract_date <- as.Date(NA)
+    normalized$eoc_date <- as.Date(NA)
+    normalized$crossref_lookup_status <- NA_character_
+    normalized$crossref_lookup_error <- NA_character_
+    normalized$pubpeer_comments <- 0L
+
+    has_doi <- !is.na(normalized$doi) & trimws(normalized$doi) != ""
+    in_cache <- has_doi & vapply(
+        normalized$doi,
+        function(d) !is.null(cache[[d]]),
+        logical(1)
+    )
+    use_cache <- in_cache & !isTRUE(force_refresh)
+    needs_fetch_idx <- which(!use_cache)
+
+    for (i in which(use_cache)) {
+        entry <- cache[[normalized$doi[[i]]]]
+        normalized$retract_date[[i]] <- entry$retract_date
+        normalized$eoc_date[[i]] <- entry$eoc_date
+        normalized$crossref_lookup_status[[i]] <- entry$crossref_lookup_status
+        normalized$crossref_lookup_error[[i]] <- entry$crossref_lookup_error
+        normalized$pubpeer_comments[[i]] <- entry$pubpeer_comments
+    }
+
+    if (length(needs_fetch_idx) > 0) {
+        sub <- normalized[needs_fetch_idx, , drop = FALSE]
+        sub$retract_date <- NULL
+        sub$eoc_date <- NULL
+        sub$crossref_lookup_status <- NULL
+        sub$crossref_lookup_error <- NULL
+        sub$pubpeer_comments <- NULL
+
+        sub <- fetch_crossref_status_for_dataset(sub, session = session)
+        sub <- fetch_pubpeer_comments_for_dataset(sub, session = session)
+
+        normalized$retract_date[needs_fetch_idx] <- sub$retract_date
+        normalized$eoc_date[needs_fetch_idx] <- sub$eoc_date
+        normalized$crossref_lookup_status[needs_fetch_idx] <- sub$crossref_lookup_status
+        normalized$crossref_lookup_error[needs_fetch_idx] <- sub$crossref_lookup_error
+        normalized$pubpeer_comments[needs_fetch_idx] <- sub$pubpeer_comments
+
+        for (i in needs_fetch_idx) {
+            d <- normalized$doi[[i]]
+            if (!is.na(d) && trimws(d) != "") {
+                cache[[d]] <- list(
+                    retract_date = normalized$retract_date[[i]],
+                    eoc_date = normalized$eoc_date[[i]],
+                    crossref_lookup_status = normalized$crossref_lookup_status[[i]],
+                    crossref_lookup_error = normalized$crossref_lookup_error[[i]],
+                    pubpeer_comments = normalized$pubpeer_comments[[i]]
+                )
+            }
+        }
+    }
+
+    list(data = normalized, cache = cache)
 }
 
 #' Filter studies for the active analysis view

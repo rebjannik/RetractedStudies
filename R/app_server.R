@@ -54,6 +54,7 @@ app_server <- function(initial_data = NULL) {
         editable_data <- reactiveVal(empty_study_template())
         analysis_data <- reactiveVal(NULL)
         analysis_ready <- reactiveVal(FALSE)
+        status_cache <- reactiveVal(list())
 
         if (!is.null(initial_data)) {
             seeded <- tryCatch(
@@ -132,24 +133,50 @@ app_server <- function(initial_data = NULL) {
         })
 
         observeEvent(input$enter_analysis, {
-            enriched <- tryCatch(
-                prepare_analysis_dataset(editable_data(), session = session),
+            result <- tryCatch(
+                prepare_analysis_dataset(
+                    editable_data(),
+                    session = session,
+                    cache = status_cache()
+                ),
                 error = function(e) e
             )
-            if (inherits(enriched, "error")) {
-                showNotification(enriched$message, type = "error")
+            if (inherits(result, "error")) {
+                showNotification(result$message, type = "error")
                 return()
             }
 
-            analysis_data(enriched)
+            analysis_data(result$data)
+            status_cache(result$cache)
             analysis_ready(TRUE)
 
             updateCheckboxGroupInput(
                 session,
                 "selected_studies",
-                choices = enriched$study_id,
-                selected = enriched$study_id
+                choices = result$data$study_id,
+                selected = result$data$study_id
             )
+        })
+
+        observeEvent(input$refresh_status, {
+            req(analysis_ready())
+            result <- tryCatch(
+                prepare_analysis_dataset(
+                    editable_data(),
+                    session = session,
+                    cache = list(),
+                    force_refresh = TRUE
+                ),
+                error = function(e) e
+            )
+            if (inherits(result, "error")) {
+                showNotification(result$message, type = "error")
+                return()
+            }
+
+            analysis_data(result$data)
+            status_cache(result$cache)
+            showNotification("Status refreshed.", type = "message")
         })
 
         output$analysis_ready <- reactive({
@@ -297,6 +324,39 @@ app_server <- function(initial_data = NULL) {
                 )
             }
         )
+
+        output$download_data <- downloadHandler(
+            filename = function() {
+                paste0("retracted_studies_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv")
+            },
+            content = function(file) {
+                write.csv(filtered_data(), file, row.names = FALSE)
+            }
+        )
+
+        observeEvent(input$copy_flagged_dois, {
+            req(analysis_ready(), input$timeline)
+            dat <- filtered_data()
+            threshold <- if (is.null(input$pubpeer_threshold)) 1L else as.integer(input$pubpeer_threshold)
+
+            is_flagged <- (!is.na(dat$retract_date) & dat$retract_date <= input$timeline) |
+                (!is.na(dat$eoc_date) & dat$eoc_date <= input$timeline) |
+                (!is.na(dat$pubpeer_comments) & dat$pubpeer_comments >= threshold)
+
+            flagged <- dat$doi[is_flagged]
+            flagged <- flagged[!is.na(flagged) & nzchar(flagged)]
+
+            if (length(flagged) == 0) {
+                showNotification("No flagged DOIs in current view.", type = "message")
+                return()
+            }
+
+            session$sendCustomMessage("copy-to-clipboard", paste(flagged, collapse = "\n"))
+            showNotification(
+                sprintf("Copied %d DOI(s) to clipboard.", length(flagged)),
+                type = "message"
+            )
+        })
 
         output$stats_summary <- renderTable({
             req(analysis_ready())
