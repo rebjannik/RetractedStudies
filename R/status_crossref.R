@@ -20,6 +20,10 @@ extract_status_dates_from_updates <- function(res, updates) {
         u_type <- update$type
         u_date_parts <- update$updated$`date-parts`[[1]]
 
+        if (is.null(u_type) || is.na(u_type)) {
+            next
+        }
+
         if (is.null(u_date_parts) || length(u_date_parts) < 3) {
             next
         }

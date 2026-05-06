@@ -72,7 +72,9 @@ normalize_study_data <- function(dat) {
         dat$eoc_date <- as.Date(dat$eoc_date)
     }
 
-    keep <- !(dat$study_id == "" & is.na(dat$yi) & is.na(dat$vi) & dat$doi == "")
+    sid_empty <- is.na(dat$study_id) | dat$study_id == ""
+    doi_empty <- is.na(dat$doi) | dat$doi == ""
+    keep <- !(sid_empty & is.na(dat$yi) & is.na(dat$vi) & doi_empty)
     dat <- dat[keep, , drop = FALSE]
 
     dat

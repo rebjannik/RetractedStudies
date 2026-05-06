@@ -61,7 +61,7 @@ app_server <- function(initial_data = NULL) {
                 normalize_study_data(initial_data),
                 error = function(e) empty_study_template()
             )
-            editable_data(seeded)
+            editable_data(seeded[, required_study_columns(), drop = FALSE])
         }
 
         output$import_table <- DT::renderDT({
