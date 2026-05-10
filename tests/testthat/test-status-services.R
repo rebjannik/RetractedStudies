@@ -80,3 +80,75 @@ test_that("parse_pubpeer_csrf_token extracts the token value", {
 
     expect_equal(RetractedStudies:::parse_pubpeer_csrf_token(html), "abc123XYZ")
 })
+
+# Traceability: FR2 (API calls gather retractions/EoCs) and NFR6 (reliable detection via APIs)
+# fixture_status_lookup() is defined in helper-fixtures.R
+
+test_that("FR2a / NFR6a: parses retraction date from a real Crossref payload", {
+    parsed <- read_fixture_json("crossref_retracted.json")
+    res <- list(retract_date = NA, eoc_date = NA)
+
+    out <- RetractedStudies:::extract_status_dates_from_updates(
+        res,
+        parsed$message$`update-to`
+    )
+
+    expect_equal(out$retract_date, "2023-06-15")
+    expect_true(is.na(out$eoc_date))
+})
+
+test_that("FR2b / NFR6b: parses expression-of-concern date from a real Crossref payload", {
+    parsed <- read_fixture_json("crossref_eoc.json")
+    res <- list(retract_date = NA, eoc_date = NA)
+
+    out <- RetractedStudies:::extract_status_dates_from_updates(
+        res,
+        parsed$message$`update-to`
+    )
+
+    expect_equal(out$eoc_date, "2024-02-10")
+    expect_true(is.na(out$retract_date))
+})
+
+test_that("FR2c / NFR6c: clean Crossref payload yields no status dates", {
+    parsed <- read_fixture_json("crossref_clean.json")
+    res <- list(retract_date = NA, eoc_date = NA)
+
+    out <- RetractedStudies:::extract_status_dates_from_updates(
+        res,
+        parsed$message$`update-to`
+    )
+
+    expect_true(is.na(out$retract_date))
+    expect_true(is.na(out$eoc_date))
+})
+
+test_that("FR2d: fetch_crossref_status_for_dataset dispatches per DOI to fixture lookups", {
+    dat <- data.frame(
+        study_id = c("Retracted", "EoC", "Clean", "MissingDOI"),
+        yi = c(0.1, 0.2, 0.3, 0.4),
+        vi = c(0.01, 0.02, 0.03, 0.04),
+        doi = c(
+            "10.1000/retracted-example",
+            "10.1000/eoc-example",
+            "10.1000/clean-example",
+            ""
+        ),
+        stringsAsFactors = FALSE
+    )
+
+    enriched <- RetractedStudies:::fetch_crossref_status_for_dataset(
+        dat,
+        session = NULL,
+        status_lookup = fixture_status_lookup()
+    )
+
+    expect_equal(enriched$retract_date[[1]], as.Date("2023-06-15"))
+    expect_true(is.na(enriched$eoc_date[[1]]))
+    expect_equal(enriched$eoc_date[[2]], as.Date("2024-02-10"))
+    expect_true(is.na(enriched$retract_date[[3]]) && is.na(enriched$eoc_date[[3]]))
+    expect_equal(
+        enriched$crossref_lookup_status,
+        c("ok", "ok", "ok", "missing_doi")
+    )
+})

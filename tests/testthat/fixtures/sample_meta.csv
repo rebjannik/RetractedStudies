@@ -1,0 +1,6 @@
+study_id,yi,vi,doi
+Study A,0.10,0.010,10.1000/clean-example
+Study B,0.25,0.020,10.1000/retracted-example
+Study C,-0.05,0.015,10.1000/eoc-example
+Study D,0.30,0.025,10.1000/clean-example-2
+Study E,0.15,0.012,

@@ -44,6 +44,54 @@ test_that("validate_study_data reports missing study ids and non-numeric columns
     expect_match(RetractedStudies:::validate_study_data(invalid_vi)$message, "vi must be numeric")
 })
 
+# Traceability: FR1 (user can upload their own data)
+
+test_that("FR1a: import_study_csv reads a comma-separated fixture", {
+    dat <- RetractedStudies:::import_study_csv(fixture_path("sample_meta.csv"))
+
+    expect_true(all(RetractedStudies:::required_study_columns() %in% names(dat)))
+    expect_equal(nrow(dat), 5)
+    expect_equal(dat$study_id[[1]], "Study A")
+    expect_equal(dat$yi[[1]], 0.10)
+})
+
+test_that("FR1b: import_study_csv reads a semicolon-separated fixture", {
+    dat <- RetractedStudies:::import_study_csv(fixture_path("sample_meta_semicolon.csv"))
+
+    expect_equal(nrow(dat), 3)
+    expect_equal(dat$study_id, c("Study A", "Study B", "Study C"))
+    expect_equal(dat$vi[[2]], 0.020)
+})
+
+test_that("FR1c: validate_study_data flags malformed CSV with missing required column", {
+    raw <- read.csv(fixture_path("sample_meta_malformed.csv"), stringsAsFactors = FALSE)
+
+    expect_error(
+        RetractedStudies:::normalize_study_data(raw),
+        "Missing required column"
+    )
+
+    check <- RetractedStudies:::validate_study_data(raw)
+    expect_false(check$valid)
+    expect_match(check$message, "vi")
+})
+
+test_that("FR1d: normalize_study_data drops fully empty rows and trims whitespace", {
+    messy <- data.frame(
+        study_id = c("  Study A  ", "", "  ", "Study B"),
+        yi = c("0.1", NA, NA, "0.2"),
+        vi = c("0.01", NA, NA, "0.02"),
+        doi = c("  10.1/a  ", "", "", "10.1/b"),
+        stringsAsFactors = FALSE
+    )
+
+    dat <- RetractedStudies:::normalize_study_data(messy)
+
+    expect_equal(nrow(dat), 2)
+    expect_equal(dat$study_id, c("Study A", "Study B"))
+    expect_equal(dat$doi, c("10.1/a", "10.1/b"))
+})
+
 test_that("import_study_csv detects comma and semicolon separators", {
     comma_path <- tempfile(fileext = ".csv")
     semi_path <- tempfile(fileext = ".csv")

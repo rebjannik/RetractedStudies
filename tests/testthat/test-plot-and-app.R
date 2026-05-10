@@ -106,6 +106,65 @@ test_that("blank_study_slab preserves the character width of each study id", {
     expect_true(all(grepl("^ *$", blanks)))
 })
 
+# Traceability notes
+# FR7 (red bars / orange bars in forest plot) is covered by the forest_row_colors tests above.
+# NFR3 (forest plot rendered within reasonable response time) is covered below.
+# Out of scope here (need shinytest2): FR6 timeline slider, FR8 reader-comment indicator,
+# NFR2 ease of use, NFR4 dynamic update latency. NFR1, NFR5, NFR8-NFR13 are verified by
+# CI / R CMD check / inspection rather than by testthat.
+
+test_that("FR7: orange EoC color survives when both highlights are on but no retraction shadows it", {
+    dat <- data.frame(
+        retract_date = as.Date(c(NA, NA)),
+        eoc_date = as.Date(c(NA, "2024-03-01")),
+        stringsAsFactors = FALSE
+    )
+
+    cols <- RetractedStudies:::forest_row_colors(
+        dat,
+        timeline = as.Date("2024-06-01"),
+        highlight_retract = TRUE,
+        highlight_eoc = TRUE
+    )
+
+    expect_equal(cols, c("black", "#FFA500"))
+})
+
+test_that("NFR3: plot_forest_status renders a 50-row dataset within a loose time budget", {
+    set.seed(1)
+    dat <- data.frame(
+        study_id = sprintf("Study %02d", seq_len(50)),
+        yi = rnorm(50, mean = 0.1, sd = 0.05),
+        vi = runif(50, 0.005, 0.05),
+        doi = sprintf("10.1/test-%02d", seq_len(50)),
+        retract_date = as.Date(NA),
+        eoc_date = as.Date(NA),
+        pubpeer_comments = 0L,
+        stringsAsFactors = FALSE
+    )
+
+    model <- RetractedStudies:::fit_meta_model(dat)
+    file <- tempfile(fileext = ".pdf")
+    grDevices::pdf(file)
+    on.exit(grDevices::dev.off(), add = TRUE)
+
+    elapsed <- system.time(
+        RetractedStudies:::plot_forest_status(
+            dat = dat,
+            res_filtered = model,
+            res_full = model,
+            timeline = as.Date("2024-06-01"),
+            highlight_retract = TRUE,
+            highlight_eoc = TRUE,
+            highlight_pubpeer = FALSE,
+            pubpeer_threshold = 1L,
+            show_original_model = TRUE
+        )
+    )[["elapsed"]]
+
+    expect_lt(elapsed, 5)
+})
+
 test_that("render_crossref_warning appears only for failed DOI lookups", {
     dat <- data.frame(
         study_id = c("Study A", "Study B"),
