@@ -292,7 +292,33 @@ app_ui <- function() {
             div(
                 class = "import-stage",
                 h3("Import Study Data"),
-                helpText("Required CSV columns: study_id, yi, vi, doi"),
+                helpText(
+                    "Required CSV columns: study_id, yi, doi, and either vi or both ci_lower and ci_upper. ",
+                    "All rows in a CSV must use the same format."
+                ),
+                fluidRow(
+                    column(
+                        6,
+                        radioButtons(
+                            "input_format",
+                            "Variance input:",
+                            choices = c("Variance (vi)" = "vi", "95% CI (ci_lower, ci_upper)" = "ci"),
+                            selected = "vi",
+                            inline = TRUE
+                        )
+                    ),
+                    column(
+                        6,
+                        conditionalPanel(
+                            condition = "input.input_format == 'ci'",
+                            checkboxInput(
+                                "ratio_scale",
+                                "Effects are on ratio scale (OR/RR/HR) - log-transform before computing vi",
+                                value = FALSE
+                            )
+                        )
+                    )
+                ),
                 fluidRow(
                     column(8, fileInput("csv_file", NULL, accept = c(".csv"))),
                     column(4, br(), actionButton("import_csv", "Import from CSV", class = "btn-primary"))
@@ -304,6 +330,21 @@ app_ui <- function() {
                     actionButton("remove_row", "Remove Last Row"),
                     actionButton("enter_analysis", "Enter Analysis", class = "btn-success")
                 )
+            ),
+            div(
+                class = "import-stage",
+                h3("Check Cited References (optional)"),
+                helpText(
+                    "Enter the DOI of a review or meta-analysis. We'll pull its reference list ",
+                    "from Crossref and flag any cited studies that have been retracted or had ",
+                    "an expression of concern. This does not affect the forest plot."
+                ),
+                fluidRow(
+                    column(8, textInput("parent_doi", NULL, placeholder = "10.xxxx/...")),
+                    column(4, br(), actionButton("check_references", "Check References", class = "btn-primary"))
+                ),
+                uiOutput("references_warning"),
+                uiOutput("references_results")
             ),
             conditionalPanel(
                 condition = "output.analysis_ready",
@@ -341,6 +382,17 @@ app_ui <- function() {
                             checkboxInput("remove_eoc", "Remove EoC", value = FALSE),
                             checkboxInput("remove_pubpeer", "Remove PubPeer Flagged", value = FALSE),
                             checkboxInput("remove_lookup_failed", "Remove DOI Lookup Failed", value = FALSE)
+                        ),
+                        div(
+                            class = "rail-section",
+                            h4("Model"),
+                            helpText("Common-effect: weights by 1/vi. Random-effects: shrinks weights using between-study variance (REML)."),
+                            radioButtons(
+                                "model_type",
+                                NULL,
+                                choices = c("Random-effects (REML)" = "random", "Common-effect" = "common"),
+                                selected = "random"
+                            )
                         ),
                         div(
                             class = "rail-section",

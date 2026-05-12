@@ -1,0 +1,5 @@
+study_id,yi,ci_lower,ci_upper,doi
+StrongPositive,2.5,1.8,3.2,10.x/a
+StrongNegative,-1.5,-2.1,-0.9,10.x/b
+ModeratePositive,1.2,0.6,1.8,10.x/c
+ModerateNegative,-0.8,-1.4,-0.2,10.x/d

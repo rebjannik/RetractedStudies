@@ -164,16 +164,20 @@ filter_studies <- function(dat,
 #'
 #' @return A `metafor::rma` model object, or `NULL` when no model can be fit.
 #' @keywords internal
-fit_meta_model <- function(dat) {
+fit_meta_model <- function(dat, model = c("random", "common")) {
     if (is.null(dat) || nrow(dat) < 1) {
         return(NULL)
     }
+
+    model <- match.arg(model)
+    method <- if (identical(model, "common")) "EE" else "REML"
 
     metafor::rma(
         yi = yi,
         vi = vi,
         data = dat,
-        slab = study_id
+        slab = study_id,
+        method = method
     )
 }
 
@@ -189,16 +193,24 @@ fit_meta_model <- function(dat) {
 #'
 #' @return A data frame formatted for display in `renderTable()`.
 #' @keywords internal
-summarize_meta_model <- function(res) {
+summarize_meta_model <- function(res, ratio_scale = FALSE) {
     if (is.null(res)) {
         return(data.frame(Message = "No studies selected"))
     }
 
+    estimate <- as.numeric(res$b)
+    estimate_label <- "Pooled Estimate"
+    if (isTRUE(ratio_scale)) {
+        estimate <- exp(estimate)
+        estimate_label <- "Pooled Estimate (ratio scale)"
+    }
+
     data.frame(
-        Metric = c("Pooled Estimate", "I^2 (Heterogeneity)", "P-value"),
+        Metric = c(estimate_label, "I^2 (Heterogeneity)", "tau^2 (Between-study var)", "P-value"),
         Value = c(
-            sprintf("%.3f", as.numeric(res$b)),
+            sprintf("%.3f", estimate),
             sprintf("%.1f%%", as.numeric(res$I2)),
+            sprintf("%.4f", as.numeric(res$tau2)),
             sprintf("%.3f", as.numeric(res$pval))
         )
     )

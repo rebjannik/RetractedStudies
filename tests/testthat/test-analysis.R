@@ -34,7 +34,7 @@ test_that("fit_meta_model and summarize_meta_model produce stable output", {
     summary_table <- RetractedStudies:::summarize_meta_model(model)
 
     expect_s3_class(model, "rma.uni")
-    expect_equal(summary_table$Metric, c("Pooled Estimate", "I^2 (Heterogeneity)", "P-value"))
+    expect_equal(summary_table$Metric, c("Pooled Estimate", "I^2 (Heterogeneity)", "tau^2 (Between-study var)", "P-value"))
 })
 
 # Traceability: FR3 (selectable inclusion), FR4 (highlight — covered in test-plot-and-app.R via forest_row_colors), FR5 (remove retractions/EoCs)

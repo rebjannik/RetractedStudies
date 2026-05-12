@@ -92,6 +92,66 @@ test_that("FR1d: normalize_study_data drops fully empty rows and trims whitespac
     expect_equal(dat$doi, c("10.1/a", "10.1/b"))
 })
 
+test_that("ci_to_variance uses (upper - lower) / 3.92 on a symmetric linear CI", {
+    out <- RetractedStudies:::ci_to_variance(0.25, 0.05, 0.45, ratio_scale = FALSE)
+
+    expect_equal(out$yi, 0.25)
+    expect_equal(out$vi, ((0.45 - 0.05) / (2 * qnorm(0.975)))^2, tolerance = 1e-10)
+})
+
+test_that("ci_to_variance log-transforms ratio inputs before computing vi", {
+    out <- RetractedStudies:::ci_to_variance(3.17, 0.13, 79.71, ratio_scale = TRUE)
+
+    expect_equal(out$yi, log(3.17), tolerance = 1e-10)
+    expected_vi <- ((log(79.71) - log(0.13)) / (2 * qnorm(0.975)))^2
+    expect_equal(out$vi, expected_vi, tolerance = 1e-10)
+})
+
+test_that("normalize_study_data accepts ci_lower / ci_upper instead of vi", {
+    raw <- data.frame(
+        study_id = c("Study A", "Study B"),
+        yi = c(0.25, 0.10),
+        ci_lower = c(0.05, -0.10),
+        ci_upper = c(0.45, 0.30),
+        doi = c("10.1/a", "10.1/b"),
+        stringsAsFactors = FALSE
+    )
+
+    dat <- RetractedStudies:::normalize_study_data(raw)
+
+    expect_true(all(RetractedStudies:::required_study_columns() %in% names(dat)))
+    expect_false("ci_lower" %in% names(dat))
+    expect_equal(nrow(dat), 2)
+    expect_equal(dat$vi[[1]], ((0.45 - 0.05) / (2 * qnorm(0.975)))^2, tolerance = 1e-10)
+})
+
+test_that("import_study_csv detects CI format and converts to canonical vi", {
+    dat <- RetractedStudies:::import_study_csv(fixture_path("sample_meta_ci.csv"))
+
+    expect_equal(attr(dat, "input_format"), "ci")
+    expect_true(all(RetractedStudies:::required_study_columns() %in% names(dat)))
+    expect_equal(nrow(dat), 3)
+    expect_equal(dat$vi[[1]], ((0.45 - 0.05) / (2 * qnorm(0.975)))^2, tolerance = 1e-10)
+
+    ci_data <- attr(dat, "ci_data")
+    expect_false(is.null(ci_data))
+    expect_equal(ci_data$ci_lower[[1]], 0.05)
+})
+
+test_that("import_study_csv applies ratio-scale log transform when requested", {
+    dat <- RetractedStudies:::import_study_csv(
+        fixture_path("sample_meta_ci_ratio.csv"),
+        ratio_scale = TRUE
+    )
+
+    expect_equal(dat$yi[[1]], log(3.17), tolerance = 1e-10)
+    expect_equal(
+        dat$vi[[1]],
+        ((log(79.71) - log(0.13)) / (2 * qnorm(0.975)))^2,
+        tolerance = 1e-10
+    )
+})
+
 test_that("import_study_csv detects comma and semicolon separators", {
     comma_path <- tempfile(fileext = ".csv")
     semi_path <- tempfile(fileext = ".csv")

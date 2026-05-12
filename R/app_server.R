@@ -49,12 +49,97 @@ render_crossref_warning <- function(dat) {
     )
 }
 
+render_references_warning <- function(result) {
+    if (!is.na(result$error)) {
+        return(div(
+            class = "doi-warning",
+            div(
+                class = "doi-warning-heading",
+                icon("exclamation-triangle"),
+                span("Reference lookup problem")
+            ),
+            p(result$error)
+        ))
+    }
+
+    if (result$without_doi > 0) {
+        return(div(
+            class = "doi-warning",
+            div(
+                class = "doi-warning-heading",
+                icon("exclamation-triangle"),
+                span(sprintf(
+                    "%d of %d cited references have no DOI in Crossref",
+                    result$without_doi, result$total
+                ))
+            ),
+            p(paste(
+                "Crossref only knows about DOIs that the publisher deposited.",
+                "Those references could not be checked for retraction status,",
+                "so the results below may understate the true count."
+            ))
+        ))
+    }
+
+    NULL
+}
+
+render_references_results <- function(result) {
+    if (!is.na(result$error)) {
+        return(NULL)
+    }
+
+    flagged <- result$flagged
+    summary_line <- p(sprintf(
+        "Checked %d of %d cited references. %d flagged as retracted or expression of concern.",
+        result$checked, result$total, nrow(flagged)
+    ))
+
+    if (nrow(flagged) == 0) {
+        return(div(class = "rail-section", summary_line))
+    }
+
+    table <- tags$table(
+        class = "doi-warning-table",
+        tags$thead(
+            tags$tr(
+                tags$th("DOI"),
+                tags$th("Retracted"),
+                tags$th("Expression of Concern"),
+                tags$th("Citation")
+            )
+        ),
+        tags$tbody(
+            lapply(seq_len(nrow(flagged)), function(i) {
+                tags$tr(
+                    tags$td(flagged$doi[[i]]),
+                    tags$td(if (is.na(flagged$retract_date[[i]])) "" else format(flagged$retract_date[[i]])),
+                    tags$td(if (is.na(flagged$eoc_date[[i]])) "" else format(flagged$eoc_date[[i]])),
+                    tags$td(if (is.na(flagged$unstructured[[i]])) "" else flagged$unstructured[[i]])
+                )
+            })
+        )
+    )
+
+    div(class = "rail-section", summary_line, table)
+}
+
 app_server <- function(initial_data = NULL) {
     server <- function(input, output, session) {
         editable_data <- reactiveVal(empty_study_template())
         analysis_data <- reactiveVal(NULL)
         analysis_ready <- reactiveVal(FALSE)
+        analysis_ratio_scale <- reactiveVal(FALSE)
         status_cache <- reactiveVal(list())
+        references_result <- reactiveVal(NULL)
+
+        active_columns <- function(format) {
+            if (identical(format, "ci")) ci_input_columns() else required_study_columns()
+        }
+
+        empty_template_for <- function(format) {
+            if (identical(format, "ci")) empty_ci_template() else empty_study_template()
+        }
 
         if (!is.null(initial_data)) {
             seeded <- tryCatch(
@@ -64,9 +149,23 @@ app_server <- function(initial_data = NULL) {
             editable_data(seeded[, required_study_columns(), drop = FALSE])
         }
 
+        observeEvent(input$input_format, {
+            cols <- active_columns(input$input_format)
+            dat <- editable_data()
+            if (!all(cols %in% names(dat))) {
+                editable_data(empty_template_for(input$input_format))
+                analysis_ready(FALSE)
+            }
+        }, ignoreInit = TRUE)
+
         output$import_table <- DT::renderDT({
+            cols <- active_columns(input$input_format)
+            dat <- editable_data()
+            if (!all(cols %in% names(dat))) {
+                dat <- empty_template_for(input$input_format)
+            }
             DT::datatable(
-                editable_data()[, required_study_columns(), drop = FALSE],
+                dat[, cols, drop = FALSE],
                 rownames = FALSE,
                 editable = TRUE,
                 options = list(pageLength = 10, lengthChange = FALSE)
@@ -77,7 +176,7 @@ app_server <- function(initial_data = NULL) {
             req(input$csv_file)
 
             imported <- tryCatch(
-                import_study_csv(input$csv_file$datapath),
+                import_study_csv(input$csv_file$datapath, ratio_scale = isTRUE(input$ratio_scale)),
                 error = function(e) e
             )
 
@@ -86,9 +185,26 @@ app_server <- function(initial_data = NULL) {
                 return()
             }
 
-            editable_data(imported[, required_study_columns(), drop = FALSE])
+            detected <- attr(imported, "input_format")
+            if (is.null(detected)) detected <- "vi"
+
+            if (detected == "ci") {
+                updateRadioButtons(session, "input_format", selected = "ci")
+                ci_dat <- attr(imported, "ci_data")
+                if (is.null(ci_dat)) {
+                    ci_dat <- empty_ci_template()
+                }
+                editable_data(ci_dat[, ci_input_columns(), drop = FALSE])
+            } else {
+                updateRadioButtons(session, "input_format", selected = "vi")
+                editable_data(imported[, required_study_columns(), drop = FALSE])
+            }
             analysis_ready(FALSE)
-            showNotification("CSV imported. You can edit values in the table before analysis.", type = "message")
+            showNotification(
+                sprintf("CSV imported (%s format). You can edit values before analysis.",
+                        if (detected == "ci") "95% CI" else "variance"),
+                type = "message"
+            )
         })
 
         observeEvent(input$import_table_cell_edit, {
@@ -100,7 +216,7 @@ app_server <- function(initial_data = NULL) {
             value <- info$value
             col_name <- names(dat)[col]
 
-            if (col_name %in% c("yi", "vi")) {
+            if (col_name %in% c("yi", "vi", "ci_lower", "ci_upper")) {
                 dat[row, col] <- suppressWarnings(as.numeric(value))
             } else {
                 dat[row, col] <- as.character(value)
@@ -112,7 +228,11 @@ app_server <- function(initial_data = NULL) {
 
         observeEvent(input$add_row, {
             dat <- editable_data()
-            dat[nrow(dat) + 1, ] <- list("", NA_real_, NA_real_, "")
+            if (identical(input$input_format, "ci")) {
+                dat[nrow(dat) + 1, ] <- list("", NA_real_, NA_real_, NA_real_, "")
+            } else {
+                dat[nrow(dat) + 1, ] <- list("", NA_real_, NA_real_, "")
+            }
             editable_data(dat)
             analysis_ready(FALSE)
         })
@@ -125,17 +245,26 @@ app_server <- function(initial_data = NULL) {
 
             dat <- dat[-nrow(dat), , drop = FALSE]
             if (nrow(dat) < 1) {
-                dat <- empty_study_template()
+                dat <- empty_template_for(input$input_format)
             }
 
             editable_data(dat)
             analysis_ready(FALSE)
         })
 
+        prepared_input <- function() {
+            dat <- editable_data()
+            if (identical(input$input_format, "ci")) {
+                convert_ci_input_to_canonical(dat, ratio_scale = isTRUE(input$ratio_scale))
+            } else {
+                dat
+            }
+        }
+
         observeEvent(input$enter_analysis, {
             result <- tryCatch(
                 prepare_analysis_dataset(
-                    editable_data(),
+                    prepared_input(),
                     session = session,
                     cache = status_cache()
                 ),
@@ -148,6 +277,7 @@ app_server <- function(initial_data = NULL) {
 
             analysis_data(result$data)
             status_cache(result$cache)
+            analysis_ratio_scale(identical(input$input_format, "ci") && isTRUE(input$ratio_scale))
             analysis_ready(TRUE)
 
             updateCheckboxGroupInput(
@@ -162,7 +292,7 @@ app_server <- function(initial_data = NULL) {
             req(analysis_ready())
             result <- tryCatch(
                 prepare_analysis_dataset(
-                    editable_data(),
+                    prepared_input(),
                     session = session,
                     cache = list(),
                     force_refresh = TRUE
@@ -176,6 +306,7 @@ app_server <- function(initial_data = NULL) {
 
             analysis_data(result$data)
             status_cache(result$cache)
+            analysis_ratio_scale(identical(input$input_format, "ci") && isTRUE(input$ratio_scale))
             showNotification("Status refreshed.", type = "message")
         })
 
@@ -275,12 +406,12 @@ app_server <- function(initial_data = NULL) {
         })
 
         meta_model <- reactive({
-            fit_meta_model(filtered_data())
+            fit_meta_model(filtered_data(), model = if (is.null(input$model_type)) "random" else input$model_type)
         })
 
         meta_model_full <- reactive({
             req(analysis_ready())
-            fit_meta_model(analysis_data())
+            fit_meta_model(analysis_data(), model = if (is.null(input$model_type)) "random" else input$model_type)
         })
 
         output$forest_plot <- renderPlot({
@@ -296,7 +427,8 @@ app_server <- function(initial_data = NULL) {
                 pubpeer_threshold = input$pubpeer_threshold,
                 show_original_model = isTRUE(input$remove_retract) ||
                     isTRUE(input$remove_eoc) ||
-                    isTRUE(input$remove_pubpeer)
+                    isTRUE(input$remove_pubpeer),
+                ratio_scale = isTRUE(analysis_ratio_scale())
             )
         })
 
@@ -320,7 +452,8 @@ app_server <- function(initial_data = NULL) {
                     pubpeer_threshold = input$pubpeer_threshold,
                     show_original_model = isTRUE(input$remove_retract) ||
                         isTRUE(input$remove_eoc) ||
-                        isTRUE(input$remove_pubpeer)
+                        isTRUE(input$remove_pubpeer),
+                    ratio_scale = isTRUE(analysis_ratio_scale())
                 )
             }
         )
@@ -358,9 +491,54 @@ app_server <- function(initial_data = NULL) {
             )
         })
 
+        observeEvent(input$check_references, {
+            doi <- input$parent_doi
+            if (is.null(doi) || trimws(doi) == "") {
+                showNotification("Enter a DOI to check its references.", type = "warning")
+                return()
+            }
+
+            result <- tryCatch(
+                check_references_retraction_status(doi, session = session),
+                error = function(e) {
+                    list(
+                        flagged = data.frame(
+                            doi = character(),
+                            retract_date = as.Date(character()),
+                            eoc_date = as.Date(character()),
+                            unstructured = character(),
+                            stringsAsFactors = FALSE
+                        ),
+                        checked = 0L,
+                        total = 0L,
+                        without_doi = 0L,
+                        error = conditionMessage(e)
+                    )
+                }
+            )
+            references_result(result)
+
+            if (is.na(result$error)) {
+                showNotification(
+                    sprintf("Checked %d references; %d flagged.", result$checked, nrow(result$flagged)),
+                    type = "message"
+                )
+            }
+        })
+
+        output$references_warning <- renderUI({
+            req(references_result())
+            render_references_warning(references_result())
+        })
+
+        output$references_results <- renderUI({
+            req(references_result())
+            render_references_results(references_result())
+        })
+
         output$stats_summary <- renderTable({
             req(analysis_ready())
-            summarize_meta_model(meta_model())
+            summarize_meta_model(meta_model(), ratio_scale = isTRUE(analysis_ratio_scale()))
         })
     }
 }

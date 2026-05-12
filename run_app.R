@@ -1,5 +1,6 @@
 source("R/study_data.R")
 source("R/status_crossref.R")
+source("R/crossref_references.R")
 source("R/status_pubpeer.R")
 source("R/analysis.R")
 source("R/plot_forest.R")

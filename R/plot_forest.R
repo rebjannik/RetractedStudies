@@ -70,7 +70,11 @@ plot_forest_status <- function(dat,
                                highlight_eoc = TRUE,
                                highlight_pubpeer = TRUE,
                                pubpeer_threshold = 1L,
-                               show_original_model = TRUE) {
+                               show_original_model = TRUE,
+                               ratio_scale = FALSE) {
+    atransf <- if (isTRUE(ratio_scale)) exp else FALSE
+    xlab <- if (isTRUE(ratio_scale)) "Effect Size (ratio scale)" else "Effect Size"
+    refline <- if (isTRUE(ratio_scale)) 0 else 0
     if (is.null(dat) || nrow(dat) < 1) {
         graphics::plot.new()
         graphics::text(0.5, 0.5, "No studies selected")
@@ -88,12 +92,13 @@ plot_forest_status <- function(dat,
     metafor::forest(
         res_filtered,
         header = TRUE,
-        xlab = "Effect Size",
+        xlab = xlab,
         main = "Meta-Analysis Status Monitor",
         colout = row_cols,
         ylim = c(-3, row_count + 3),
         addfit = FALSE,
-        slab = blank_study_slab(dat$study_id)
+        slab = blank_study_slab(dat$study_id),
+        atransf = atransf
     )
 
     graphics::par(xpd = NA)
@@ -109,7 +114,8 @@ plot_forest_status <- function(dat,
         row = 0,
         mlab = "Current Model (Filtered)",
         col = "black",
-        border = "black"
+        border = "black",
+        atransf = atransf
     )
 
     if (isTRUE(show_original_model) && !is.null(res_full)) {
@@ -119,7 +125,8 @@ plot_forest_status <- function(dat,
             mlab = "Original Model (All Studies)",
             col = "gray",
             border = "gray",
-            lty = "dotted"
+            lty = "dotted",
+            atransf = atransf
         )
     }
 
