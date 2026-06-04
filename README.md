@@ -1,6 +1,6 @@
 # RetractedStudies
 
-An R Shiny package for notifying if a study in the forest plot has been redacted.
+An R Shiny package for notifying if a study in the forest plot has been retracted.
 
 ## Installation Guide
 

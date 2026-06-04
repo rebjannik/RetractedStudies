@@ -8,7 +8,7 @@ Description:
     An R Shiny package for analysing dynamic forest plots in meta-analysis
     studies using retraction and expression of concern information.
 License: MIT + file LICENSE
-Maintainer: Raunak Redkar <redkar@kth.se>
+Maintainer: 
 Encoding: UTF-8
 Depends:
     R (>= 4.1.0) 
